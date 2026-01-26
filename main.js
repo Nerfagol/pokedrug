@@ -1,4 +1,4 @@
-import { makeSupabase, fetchTop, insertEntry } from "./app/supabase.js";
+import { fetchTop, insertEntry } from "./app/supabase.js";
 import {
   $,
   setView,
@@ -8,8 +8,6 @@ import {
 } from "./app/ui.js";
 import { makeGameController } from "./app/game.js";
 import { makeSubmitModal } from "./app/modals.js";
-
-const supabase = makeSupabase();
 
 const views = {
   welcome: $("welcomeView"),
@@ -27,7 +25,7 @@ async function loadTop10() {
   setLoading("lbMeta", "lbTableBody");
   setLoading("lbMeta2", "lbTableBody2");
 
-  const { data, error } = await fetchTop(supabase, 10);
+  const { data, error } = await fetchTop(10);
   if (error) {
     if ($("lbMeta")) $("lbMeta").textContent = `Ошибка: ${error.message}`;
     if ($("lbMeta2")) $("lbMeta2").textContent = `Ошибка: ${error.message}`;
@@ -48,7 +46,7 @@ const game = makeGameController({
   setView: (name) => setView(views, name),
   loadTop10,
   openSubmitModal,
-  insertEntry: (payload) => insertEntry(supabase, payload),
+  insertEntry: (payload) => insertEntry(payload),
 });
 
 // Wire up
@@ -76,7 +74,7 @@ bind("rulesBtnTop", openRulesModal);
 bind("leaderboardRulesBtn", openRulesModal);
 
 bind("lbBtnTop", () =>
-  openLeaderboardModal({ fetchTop: () => fetchTop(supabase, 10) })
+  openLeaderboardModal({ fetchTop: () => fetchTop(10) })
 );
 
 bind("refreshLbBtn", loadTop10);
