@@ -1,11 +1,12 @@
 import { openModal, normalizeNick, escapeHtml } from "./ui.js";
+import { verifyTurnstile } from "./turnstile.js";
 
 export function makeSubmitModal() {
-  function openSubmitModal({ stats, onSubmit, canSubmit = true, notice = "" }) {
+  function openSubmitModal({ stats, onSubmit, canSubmit = true, notice = "", turnstile }) {
     const accDrugStr = stats.accDrug == null ? "—" : `${stats.accDrug}%`;
     const accPokemonStr = stats.accPokemon == null ? "—" : `${stats.accPokemon}%`;
 
-    const { box, close } = openModal({
+    const { box, close, signal } = openModal({
       title: "Результаты игры",
       bodyHtml: `
         <div class="muted" style="margin-bottom:8px;">Статистика сессии</div>
@@ -30,6 +31,7 @@ export function makeSubmitModal() {
           <label for="nickInput">Псевдоним</label>
           <input id="nickInput" type="text" maxlength="20" placeholder="EAP" autocomplete="nickname" />
         </div>
+        ${turnstile ? '<div id="turnstileChallenge"></div>' : ''}
         <div class="btnRow" style="justify-content:flex-end; margin-top: 12px;">
           <button id="cancelBtn">Отмена</button>
           <button id="okBtn" class="primary">Отправить</button>
@@ -42,8 +44,9 @@ export function makeSubmitModal() {
     const input = box.querySelector("#nickInput");
     const msg = box.querySelector("#modalMsg");
     const okBtn = box.querySelector("#okBtn");
+    const cancelBtn = box.querySelector("#cancelBtn");
 
-    box.querySelector("#cancelBtn").addEventListener("click", close);
+    cancelBtn.addEventListener("click", close);
     if (!canSubmit) return;
     input.focus();
 
@@ -53,16 +56,36 @@ export function makeSubmitModal() {
       if (pending || completed || !box.isConnected) return;
       pending = true;
       const nick = normalizeNick(input.value);
+      if (document.activeElement === okBtn) cancelBtn.focus();
       okBtn.disabled = true;
-      msg.textContent = "Отправка…";
+      input.readOnly = true;
       try {
-        completed = (await onSubmit(nick, msg)) === true;
+        let token;
+        if (turnstile) {
+          msg.textContent = "Проверка перед отправкой…";
+          try {
+            token = await verifyTurnstile(box.querySelector("#turnstileChallenge"), {
+              ...turnstile,
+              signal,
+              onInteraction: () => {
+                if (!signal.aborted) msg.textContent = "Отметьте галочку, чтобы отправить результат.";
+              },
+            });
+          } catch {
+            if (!signal.aborted) msg.textContent = "Не удалось пройти проверку. Нажмите «Отправить», чтобы повторить.";
+            return;
+          }
+        }
+        if (signal.aborted) return;
+        msg.textContent = "Отправка…";
+        completed = (await onSubmit(nick, msg, token)) === true;
         if (completed) close();
       } catch {
         msg.textContent = "Не удалось отправить результат. Попробуйте ещё раз.";
       } finally {
         pending = false;
         okBtn.disabled = completed;
+        input.readOnly = completed;
       }
     };
 

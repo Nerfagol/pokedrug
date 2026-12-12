@@ -11,4 +11,7 @@ const origins = config.vars?.ALLOWED_ORIGINS?.split(",") || [];
 if (!origins.length || origins.some(origin => !origin.startsWith("https://") || new URL(origin).origin !== origin)) {
   throw new Error("Production ALLOWED_ORIGINS must contain exact HTTPS origins.");
 }
-console.log("Production database ID and allowed origins are configured.");
+if (config.vars?.TURNSTILE_MODE !== "required" || !/^0x[A-Za-z0-9_-]{8,126}$/.test(config.vars?.TURNSTILE_SITE_KEY ?? "")) {
+  throw new Error("Production requires a real Turnstile site key and TURNSTILE_MODE=required.");
+}
+console.log("Production database ID, allowed origins and Turnstile are configured.");

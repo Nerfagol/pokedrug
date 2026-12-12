@@ -5,7 +5,8 @@ export function contentSecurityPolicy(apiUrl = "", { allowLocal = false } = {}) 
   if (apiUrl && !origin) throw new Error("Use an HTTPS Worker origin without credentials, query, fragment or path.");
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' https://challenges.cloudflare.com",
+    "frame-src https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https://raw.githubusercontent.com https://pubchem.ncbi.nlm.nih.gov",
     `connect-src 'self' https://pokeapi.co${origin ? ` ${origin}` : ""}`,

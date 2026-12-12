@@ -1,6 +1,7 @@
 import { ApiError, invalidRequest, unavailable } from "./errors.js";
 import { createSession, deleteExpiredSessions, fetchLeaderboard, requireDatabase, submitScore } from "./storage.js";
 import { readJson, validateQuery, validateScoreRequest, validateSessionRequest } from "./validation.js";
+import { challengeDataFor, getSessionSiteKey, verifyNewScore } from "./turnstile.js";
 
 const ROUTES = new Map([
   ["/leaderboard", { method: "GET", limiter: "READ_LIMITER" }],
@@ -91,11 +92,20 @@ async function handleFetch(request, env) {
     const body = await readJson(request);
     if (url.pathname === "/sessions") {
       validateSessionRequest(body);
+      const siteKey = getSessionSiteKey(env);
       const data = await createSession(requireDatabase(env));
+      if (siteKey) {
+        data.turnstile_site_key = siteKey;
+        data.turnstile_challenge_data = await challengeDataFor(data.session_id);
+      }
       return jsonResponse({ data }, 201, corsOrigin);
     }
     const payload = validateScoreRequest(body);
-    const { data, status } = await submitScore(requireDatabase(env), payload);
+    const { data, status } = await submitScore(requireDatabase(env), payload, () => verifyNewScore(env, {
+      token: body.turnstile_token,
+      origin: corsOrigin,
+      sessionId: payload.session_id,
+    }));
     return jsonResponse({ data }, status, corsOrigin);
   } catch (error) {
     const failure = error instanceof ApiError ? error : unavailable();

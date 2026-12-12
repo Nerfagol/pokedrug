@@ -82,6 +82,7 @@ export function renderLeaderboardTbody(tbodyEl, metaEl, rows) {
 
 export function openModal({ title, bodyHtml }) {
   const previousFocus = document.activeElement;
+  const lifecycle = new AbortController();
   const overlay = document.createElement("div");
   overlay.className = "overlay";
   const box = document.createElement("div");
@@ -100,6 +101,8 @@ export function openModal({ title, bodyHtml }) {
   document.body.appendChild(overlay);
 
   const close = () => {
+    if (lifecycle.signal.aborted) return;
+    lifecycle.abort();
     overlay.remove();
     if (previousFocus?.isConnected && previousFocus.checkVisibility()) previousFocus.focus();
   };
@@ -110,7 +113,8 @@ export function openModal({ title, bodyHtml }) {
   overlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { event.preventDefault(); close(); }
     if (event.key !== "Tab") return;
-    const focusable = Array.from(box.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], [tabindex='0']"));
+    const focusable = [...box.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], iframe:not([tabindex='-1']), [tabindex='0']")]
+      .filter(element => element.checkVisibility());
     const first = focusable[0];
     const last = focusable.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -118,7 +122,7 @@ export function openModal({ title, bodyHtml }) {
   });
   box.querySelector("#modalCloseBtn").focus();
 
-  return { overlay, box, close };
+  return { overlay, box, close, signal: lifecycle.signal };
 }
 
 export function openRulesModal() {
@@ -132,6 +136,7 @@ export function openRulesModal() {
           <li>Посмотреть результаты можно после <b>${CONFIG.MIN_SUBMIT_Q}</b> вопросов.</li>
           <li>Сортировка в таблице лидеров: <b>Очки → Ответы → Общая точность</b>.</li>
           <li>В таблице публично сохраняются псевдоним и результаты. Игровая сессия действует два часа; её данные удаляются при следующей ежечасной очистке. Мы не сохраняем IP-адрес и данные браузера в игровой базе.</li>
+          <li>При отправке результата Cloudflare Turnstile проверяет браузер. <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Конфиденциальность проверки</a>.</li>
         </ul>
       </div>
     `,

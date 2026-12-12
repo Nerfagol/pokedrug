@@ -56,7 +56,11 @@ export function validateSessionRequest(value) {
 }
 
 export function validateScoreRequest(value) {
-  if (!hasExactKeys(value, ["session_id", "nickname", "answers"])) throw invalidRequest();
+  if (!hasExactKeys(value, ["session_id", "nickname", "answers"])
+    && !hasExactKeys(value, ["session_id", "nickname", "answers", "turnstile_token"])) throw invalidRequest();
+  if (Object.hasOwn(value, "turnstile_token") && (typeof value.turnstile_token !== "string"
+    || !value.turnstile_token.length || value.turnstile_token.length > 2048
+    || /[\s\p{Cc}]/u.test(value.turnstile_token))) throw invalidRequest();
   if (typeof value.session_id !== "string" || !UUID.test(value.session_id)) throw invalidRequest();
   if (typeof value.nickname !== "string") throw invalidRequest();
   const nickname = value.nickname.trim().normalize("NFC");
@@ -70,6 +74,8 @@ export function validateScoreRequest(value) {
     if (!["pokemon", "drug", "skip"].includes(answer.choice)) throw invalidRequest();
     return { question_id: answer.question_id, choice: answer.choice };
   });
+  // A challenge token authorizes a new write; it is not part of the immutable
+  // game result and must never enter its fingerprint or persisted payload.
   return { session_id: value.session_id.toLowerCase(), nickname, answers };
 }
 

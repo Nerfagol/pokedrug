@@ -6,7 +6,9 @@
   "workers_dev": true,
   "observability": { "enabled": false },
   "vars": {
-    "ALLOWED_ORIGINS": "https://pokedrug.com,https://nerfagol.github.io"
+    "ALLOWED_ORIGINS": "https://pokedrug.com,https://nerfagol.github.io",
+    "TURNSTILE_MODE": "required",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGsyMoku0z679ZnG"
   },
   "d1_databases": [
     {
@@ -26,7 +28,9 @@
     "local": {
       "name": "pokedrug-api-local",
       "vars": {
-        "ALLOWED_ORIGINS": "http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:8787,http://localhost:8787"
+        "ALLOWED_ORIGINS": "http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:8787,http://localhost:8787",
+        "TURNSTILE_MODE": "off",
+        "TURNSTILE_SITE_KEY": ""
       },
       "d1_databases": [
         {

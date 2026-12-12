@@ -50,7 +50,7 @@ This project was built as:
 ---
 
 ## 🔒 Security notes
-The browser sends answers to the Worker, which calculates scores against a server-issued deck. D1 enforces one result per session. Requests have strict validation, size limits and rate limits; remote leaderboard values render as text. The frontend contains no database credentials or remote executable SDK.
+The browser sends answers to the Worker, which calculates scores against a server-issued deck. D1 enforces one result per session. The Worker validates a Cloudflare Turnstile challenge when a player sends a result to the leaderboard. Requests have size and rate limits, and remote leaderboard values render as text. Database access and the Turnstile secret stay on the server.
 
 The answer dataset is public, so automated perfect scores remain possible. Anonymous nicknames are not verified identities. See [SECURITY.md](SECURITY.md) for the review, protections and remaining risks.
 

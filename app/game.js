@@ -177,6 +177,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     lastSubmitAt: 0,
     starting: false,
     sessionId: null,
+    turnstile: null,
     submitted: false,
     outcomes: Array(CONFIG.TOTAL_Q).fill(""),
     answers: Array(CONFIG.TOTAL_Q).fill(null),
@@ -422,6 +423,9 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
         && Array.isArray(data.question_ids) && data.question_ids.length === CONFIG.TOTAL_Q
         && new Set(data.question_ids).size === CONFIG.TOTAL_Q && data.question_ids.every(id => byId.has(id));
       state.sessionId = validSession ? data.session_id : null;
+      state.turnstile = validSession && data.turnstile_site_key && data.turnstile_challenge_data
+        ? { siteKey: data.turnstile_site_key, challengeData: data.turnstile_challenge_data }
+        : null;
       state.submitted = false;
       state.lastSubmitAt = 0;
 
@@ -556,6 +560,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
 
     openSubmitModal({
       canSubmit: Boolean(sessionId) && !state.submitted,
+      turnstile: state.turnstile,
       notice: state.submitted ? "Результат уже сохранён в таблице лидеров." : "Режим тренировки: запись в таблицу недоступна, но вы можете посмотреть свой результат.",
       stats: {
         correct: state.correct,
@@ -570,7 +575,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
         pokemonTotal: state.byType.pokemon.total,
         profileMessage: profile.message,
       },
-      onSubmit: async (nickname, msgEl) => {
+      onSubmit: async (nickname, msgEl, turnstileToken) => {
         if (generation !== gameGeneration || state.submitted) {
           msgEl.textContent = "Эта игра уже завершена. Откройте результаты текущей игры.";
           return false;
@@ -580,6 +585,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
           session_id: sessionId,
           nickname: normalizeNick(nickname),
           answers,
+          ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
         };
 
         const { data, error } = await insertEntry(payload);

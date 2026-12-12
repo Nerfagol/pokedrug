@@ -59,6 +59,7 @@ export function createEnvironment(t, overrides = {}) {
   const env = {
     DB,
     ALLOWED_ORIGINS: "https://pokedrug.com,https://nerfagol.github.io",
+    TURNSTILE_MODE: "off",
     READ_LIMITER: createLimiter(),
     SESSION_LIMITER: createLimiter(),
     SCORE_LIMITER: createLimiter(),
