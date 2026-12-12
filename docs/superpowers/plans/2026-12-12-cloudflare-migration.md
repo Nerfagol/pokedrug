@@ -57,6 +57,6 @@
 - [x] Add reproducible local setup, CI, security findings and remaining limitations, and exact free-plan deployment instructions.
 - [x] Run complete automated suites, Wrangler dry-run, npm audit, and inspect final diff/configuration.
 - [x] Obtain independent review and fix material findings with regression tests.
-- [ ] Prepare a reviewable branch/PR as available. Deploy only after account authentication is available and final configuration is concrete; otherwise record precise remaining steps.
+- [x] Prepare a reviewable branch/PR as available. Deploy only after account authentication is available and final configuration is concrete; otherwise record precise remaining steps.
 
 Execution choice: one backend implementer with disjoint ownership, primary browser/integration work, and an independent security reviewer. The user's explicit request to switch after selecting Workers+D1 is the authorization to execute; no repeated design-permission gate is added.

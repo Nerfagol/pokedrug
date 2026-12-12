@@ -21,9 +21,9 @@
 - Acceptance: concrete findings documented, material fixes verified, residual risks explicit.
 
 ### DEPLOY-001 — Production switch
-- Status: IN_PROGRESS
+- Status: DONE
 - Owner: primary with user account authentication
-- Progress: OAuth authenticated; D1 created and migrated; Worker deployed and verified. Frontend API/CSP are configured. GitHub publication and live browser verification are next.
+- Progress: OAuth authenticated; D1 created and migrated; Worker deployed and verified. Frontend API/CSP are configured, PR #1 merged, and GitHub Pages artifact published. Live browser verification passed.
 - Acceptance: verified Worker deployment, real database migration and configured/published frontend; old data preservation decision recorded before any destructive operation.
 
 ## Progress
@@ -32,7 +32,11 @@ Baseline: `0475745a96115100bfe6dc0fa592a3fc5a2e6412`. Checkout: `/home/sofozobor
 
 Local verification: 32 Node tests passed; 8 Chromium tests passed, including an actual Wrangler/D1 session, save and retry flow. Local D1 migration, static build and Worker deployment dry run passed. Initial browser regressions reproduced six failures against the old behavior before fixes. Final `npm audit --audit-level=high` reported zero vulnerabilities. Independent review found no unresolved material defects; two privacy-documentation corrections were applied.
 
-Production verification: migration `0001_initial.sql` applied to the new D1 database; public leaderboard GET returned HTTP 200 and an empty data array with exact CORS, no-store and nosniff headers. GitHub Pages had HTTPS enforcement disabled despite an approved certificate; enforcement is now enabled and HTTP redirects to HTTPS with 301. Old Supabase data has not been changed or imported.
+Production verification: migration `0001_initial.sql` applied to the new D1 database; public leaderboard GET returned HTTP 200 and an empty data array with exact CORS, no-store and nosniff headers. GitHub Pages had HTTPS enforcement disabled despite an approved certificate; enforcement is now enabled and HTTP redirects to HTTPS with 301. The www alias also redirects to the canonical HTTPS origin. Old Supabase data has not been changed or imported; the old hostname returned DNS ENOTFOUND on 2026-12-12.
+
+[PR #1](https://github.com/Nerfagol/pokedrug/pull/1) is merged at `fdf371734c5ed8a2f253fd4b50cf10259757ccef`. Both branch/PR checks and the merged-code [CI run](https://github.com/Nerfagol/pokedrug/actions/runs/49030926275) passed. The [Pages deployment](https://github.com/Nerfagol/pokedrug/actions/runs/49030929349) published the allowlisted frontend artifact to [pokedrug.com](https://pokedrug.com/).
+
+Live Chromium verification at 390×844: HTTP redirected to HTTPS; the CSP included the exact API origin; starting a game returned HTTP 201 with 100 question IDs; online-session notice, skip navigation, modal sizing and Escape dismissal worked; no JavaScript errors occurred. Requests used Cloudflare and made no Supabase calls. No test leaderboard scores were submitted. `app/config.public.js` serves the deployed API URL; `wrangler.jsonc` returns 404 from the public site.
 
 ## Decisions
 
@@ -53,6 +57,9 @@ Completed Worker/D1 and browser migration, security regression coverage, isolate
 ### 2026-12-12T21:49:04Z — Reviewed API live
 Resolved review wording findings and reconfirmed all local checks. User completed Cloudflare OAuth. Created the database in WEUR, applied the schema, deployed the Worker and verified its public response. Configured the frontend API/CSP and enabled GitHub Pages HTTPS enforcement. Preparing the reviewed GitHub change and frontend artifact publication.
 
+### 2026-12-12T21:54:02Z — Production switch verified
+Merged PR #1 after both GitHub checks passed. Changed Pages from branch publication to the reviewed Actions artifact workflow, preserving the custom domain and HTTPS enforcement. Publication and merged-code CI succeeded. Verified the live mobile browser flow and exclusion of backend configuration. No paid-plan upgrade was requested or performed. Historical Supabase data remains untouched.
+
 ## Handoff
 
-Read the [plan](../superpowers/plans/2026-12-12-cloudflare-migration.md) and [design](../superpowers/specs/2026-12-12-cloudflare-design.md). Primary owns shared records. Backend implementer and independent reviewer are complete; no active specialist writers. Next: create the reviewable GitHub change, check CI, publish the allowlisted frontend through Pages and verify the live browser flow. Keep production switch open until the live frontend uses the verified API. Preserve old data; disabling Supabase requires access to that project and a deliberate cutover.
+Migration and review are complete. Primary owns shared records; no active specialist writers. The checkout is preserved for future work. Normal maintenance: monitor Cloudflare usage and leaderboard growth; publish future frontend changes with the manual Pages workflow. Any historical-score recovery or retirement of the old Supabase project requires access to that project; preserve required data before disabling it. See [SECURITY.md](../../SECURITY.md) for remaining abuse and hosting limits.
