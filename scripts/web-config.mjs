@@ -8,7 +8,7 @@ export function contentSecurityPolicy(apiUrl = "", { allowLocal = false } = {}) 
     "script-src 'self' https://challenges.cloudflare.com",
     "frame-src https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https://raw.githubusercontent.com https://pubchem.ncbi.nlm.nih.gov",
+    "img-src 'self' https://raw.githubusercontent.com",
     `connect-src 'self' https://pokeapi.co${origin ? ` ${origin}` : ""}`,
     "object-src 'none'",
     "base-uri 'none'",

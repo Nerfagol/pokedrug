@@ -9,7 +9,7 @@ const publicRow = { nickname: "LocalTester", score: 20, answered: 20, accuracy: 
 const turnstileScript = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const testSiteKey = "1x00000000000000000000AA";
 
-async function prepare(page, { unavailable = false, holdScores = false, turnstile = false } = {}) {
+async function prepare(page, { unavailable = false, holdScores = false, turnstile = false, firstQuestion } = {}) {
   const submitted = [];
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -27,7 +27,7 @@ async function prepare(page, { unavailable = false, holdScores = false, turnstil
       const sessionId = `12345678-1234-4234-8234-${String(sessionCount).padStart(12, "0")}`;
       return route.fulfill({ headers, status: 201, json: { data: {
         session_id: sessionId,
-        question_ids: ids,
+        question_ids: firstQuestion ? [firstQuestion, ...ids.filter(id => id !== firstQuestion)] : ids,
         expires_at: new Date(Date.now() + 7200000).toISOString(),
         ...(turnstile ? {
           turnstile_site_key: testSiteKey,
@@ -167,6 +167,24 @@ test("advancing past an unanswered question records a skip", async ({ page }) =>
   await next(page);
   await expect(page.locator("#stSkip")).toHaveText("1");
   await expect(page.locator("#barLeft")).toHaveText("2 / 100");
+});
+
+test("a combination card reveals a local SVG with separate active ingredients", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepare(page, { firstQuestion: "drug:7" });
+  await page.click("#startBtn");
+  await expect(page.locator("#cardImage")).toBeHidden();
+  await page.click("#drugBtn");
+  const image = page.locator("#cardImage");
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("src", /\/assets\/drug-7\.svg$/);
+  await expect(image).toHaveAttribute("alt", /Дротаверин/);
+  const svg = await request.get("/assets/drug-7.svg");
+  expect(svg.headers()["content-type"]).toContain("image/svg+xml");
+  const text = await svg.text();
+  for (const label of ["Парацетамол", "Напроксен", "Кофеин", "Дротаверин", "Фенирамин"]) {
+    expect(text).toContain(label);
+  }
 });
 
 test("a late image cannot reveal artwork on a later unanswered card", async ({ page }) => {

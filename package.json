@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@rdkit/rdkit": "2026.9.3",
     "wrangler": "4.173.1"
   }
 }
