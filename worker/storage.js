@@ -34,12 +34,30 @@ async function submissionHash(payload) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function submitScore(db, payload) {
+async function findLiveResult(db, sessionId) {
+  return db.prepare(`SELECT submission_hash, ${PUBLIC_COLUMNS} FROM leaderboard_entries
+    WHERE session_id = ? AND EXISTS (
+      SELECT 1 FROM sessions WHERE id = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    )`).bind(sessionId, sessionId).first();
+}
+
+function scoreResponse(saved, digest, status) {
+  if (saved.submission_hash !== digest) throw new ApiError(409, "conflict", "Session already has a different result.");
+  const { submission_hash: ignoredHash, ...data } = saved;
+  return { data, status };
+}
+
+export async function submitScore(db, payload, verifyNewScore) {
   const session = await db.prepare("SELECT deck_json, expires_at FROM sessions WHERE id = ?").bind(payload.session_id).first();
   if (!session) throw new ApiError(404, "session_not_found", "Session not found.");
   if (session.expires_at <= new Date().toISOString()) throw new ApiError(410, "session_expired", "Session expired.");
   const metrics = scoreAnswers(JSON.parse(session.deck_json), payload.answers);
   const digest = await submissionHash(payload);
+  // Returning a previously authorized result needs no new provider token or
+  // write. The original session bearer and immutable digest still have to match.
+  const existing = await findLiveResult(db, payload.session_id);
+  if (existing) return scoreResponse(existing, digest, 200);
+  await verifyNewScore();
   const createdAt = new Date().toISOString();
 
   // The unique constraint settles concurrent retries. The INSERT also checks
@@ -53,14 +71,9 @@ export async function submitScore(db, payload) {
       metrics.acc_drug, metrics.acc_pokemon, metrics.max_streak, createdAt, payload.session_id).run();
   if (!inserted.success) throw unavailable();
 
-  const saved = await db.prepare(`SELECT submission_hash, ${PUBLIC_COLUMNS} FROM leaderboard_entries
-    WHERE session_id = ? AND EXISTS (
-      SELECT 1 FROM sessions WHERE id = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-    )`).bind(payload.session_id, payload.session_id).first();
+  const saved = await findLiveResult(db, payload.session_id);
   if (!saved) throw new ApiError(410, "session_expired", "Session expired.");
-  if (saved.submission_hash !== digest) throw new ApiError(409, "conflict", "Session already has a different result.");
-  const { submission_hash: ignoredHash, ...data } = saved;
-  return { data, status: inserted.meta.changes === 1 ? 201 : 200 };
+  return scoreResponse(saved, digest, inserted.meta.changes === 1 ? 201 : 200);
 }
 
 export async function deleteExpiredSessions(env) {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { POKEMON } from "../../data/pokemon.js";
 import drugs from "../../data/drugs.json" with { type: "json" };
@@ -5,7 +6,10 @@ import drugs from "../../data/drugs.json" with { type: "json" };
 const ids = [...POKEMON.map(name => `pokemon:${name.toLowerCase()}`), ...drugs.map(drug => `drug:${drug.id}`)];
 const publicRow = { nickname: "LocalTester", score: 20, answered: 20, accuracy: 1, acc_drug: null, acc_pokemon: 100, max_streak: 20, created_at: "2026-12-12T12:00:00Z" };
 
-async function prepare(page, { unavailable = false, holdScores = false } = {}) {
+const turnstileScript = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const testSiteKey = "1x00000000000000000000AA";
+
+async function prepare(page, { unavailable = false, holdScores = false, turnstile = false } = {}) {
   const submitted = [];
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -20,7 +24,16 @@ async function prepare(page, { unavailable = false, holdScores = false } = {}) {
     if (pathname === "/leaderboard") return route.fulfill({ headers, json: { data: [] } });
     if (pathname === "/sessions") {
       sessionCount++;
-      return route.fulfill({ headers, status: 201, json: { data: { session_id: `12345678-1234-4234-8234-${String(sessionCount).padStart(12, "0")}`, question_ids: ids, expires_at: new Date(Date.now() + 7200000).toISOString() } } });
+      const sessionId = `12345678-1234-4234-8234-${String(sessionCount).padStart(12, "0")}`;
+      return route.fulfill({ headers, status: 201, json: { data: {
+        session_id: sessionId,
+        question_ids: ids,
+        expires_at: new Date(Date.now() + 7200000).toISOString(),
+        ...(turnstile ? {
+          turnstile_site_key: testSiteKey,
+          turnstile_challenge_data: createHash("sha256").update(`pokedrug:turnstile:v1:${sessionId}`).digest("hex"),
+        } : {}),
+      } } });
     }
     if (pathname === "/scores") {
       submitted.push(route.request().postDataJSON());
@@ -92,6 +105,59 @@ test("an unavailable API keeps practice play and local results usable", async ({
   await expect(page.locator(".modal")).toContainText("Статистика сессии");
   await expect(page.locator("#okBtn")).toHaveCount(0);
   await expect(page.locator("#nickInput")).toHaveCount(0);
+});
+
+test("Turnstile starts on Send, keeps results on failure, and submits once after verification", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  let loads = 0;
+  await page.route(url => url.href === turnstileScript, route => {
+    loads++;
+    if (loads === 1) return route.abort();
+    return route.fulfill({ contentType: "text/javascript", body: `
+      window.turnstile = {
+        render(container, options) {
+          window.challenge = { siteKey: options.sitekey, appearance: options.appearance, size: options.size, action: options.action, challengeData: options.cData };
+          const button = document.createElement('button');
+          button.id = 'test-turnstile-checkbox';
+          button.textContent = 'Verify';
+          button.onclick = () => options.callback('local-test-token');
+          container.append(button);
+          return button.id;
+        },
+        remove(id) { document.getElementById(id)?.remove(); }
+      };
+    ` });
+  });
+  const { submitted } = await prepare(page, { turnstile: true });
+  await answerTwenty(page);
+  await page.click("#submitBtn");
+  await page.fill("#nickInput", "LocalTester");
+  expect(loads).toBe(0);
+  await page.click("#okBtn");
+  await expect(page.locator("#modalMsg")).toContainText("Не удалось пройти проверку");
+  await expect(page.locator("#nickInput")).toHaveValue("LocalTester");
+  await expect(page.getByRole("dialog")).toContainText("Статистика сессии");
+  expect(submitted).toHaveLength(0);
+  await page.click("#okBtn");
+  await expect(page.locator("#test-turnstile-checkbox")).toBeVisible();
+  await expect(page.locator("#okBtn")).toBeDisabled();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement.closest(".modal") !== null)).toBe(true);
+  await page.press("#nickInput", "Enter");
+  expect(submitted).toHaveLength(0);
+  const challenge = await page.evaluate(() => window.challenge);
+  const sessionId = "12345678-1234-4234-8234-000000000001";
+  expect(challenge).toEqual({
+    siteKey: testSiteKey,
+    appearance: "interaction-only",
+    size: "compact",
+    action: "save_score",
+    challengeData: createHash("sha256").update(`pokedrug:turnstile:v1:${sessionId}`).digest("hex"),
+  });
+  await page.click("#test-turnstile-checkbox");
+  await expect(page.locator("#leaderboardView")).toBeVisible();
+  expect(submitted).toHaveLength(1);
+  expect(submitted[0]).toMatchObject({ turnstile_token: "local-test-token", session_id: sessionId, nickname: "LocalTester" });
 });
 
 test("advancing past an unanswered question records a skip", async ({ page }) => {

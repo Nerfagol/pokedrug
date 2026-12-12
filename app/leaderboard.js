@@ -9,6 +9,9 @@ const messages = {
   conflict: "Результат этой сессии уже сохранён. Начните новую игру для нового результата.",
   invalid_request: "Не удалось проверить результат. Начните новую игру.",
   forbidden: "Запись результата с этого сайта недоступна.",
+  verification_required: "Для сохранения нужна проверка Cloudflare. Обновите страницу и начните новую игру.",
+  verification_failed: "Проверка Cloudflare не пройдена. Нажмите «Отправить», чтобы повторить.",
+  verification_unavailable: "Проверка Cloudflare временно недоступна. Попробуйте отправить результат позже.",
 };
 
 export function normalizeApiUrl(value, { allowLocal = false } = {}) {
