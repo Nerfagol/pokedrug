@@ -12,7 +12,7 @@ and how easily our intuition gets confused between imagination and reality.
 - Each round shows a name
 - Choose: **⚡ Pokémon** or **💊 Drug**
 - After answering, the corresponding image is revealed  
-  (official Pokémon artwork or PubChem 2D structure)
+  (official Pokémon artwork, a locally generated 2D structure or a reference illustration)
 - Move between cards with the previous/next buttons; moving past an unanswered card records a skip
 - After at least 20 questions, results can be submitted to the global leaderboard
 - If the leaderboard is unavailable, the quiz remains playable in practice mode
@@ -43,7 +43,7 @@ This project was built as:
 - **FLUX.2** front page,logo, favicon generation
 - **Cloudflare Workers + D1** — leaderboard API, server-calculated scores and SQLite storage
 - **PokéAPI** — official Pokémon artwork
-- **PubChem PUG REST** — 2D structures for drug molecules
+- **RDKit.js + PubChem** — SVGs generated at build time from the catalog's SMILES, with PubChem CIDs for reference. Combination cards display separate labeled components. The Theraflu card depicts Theraflu Extra. On Detralex, hesperidin represents the other flavonoids quantified in hesperidin equivalents.
 - **GitHub Pages** — static hosting
 - **Node.js 24+, Wrangler and Playwright** — development and verification
 

@@ -49,12 +49,6 @@ async function pokemonArtworkUrl(pokemonName) {
   const j = await r.json();
   return j?.sprites?.other?.["official-artwork"]?.front_default || "";
 }
-function pubchem2dPngByCid(cid, size = "500x500") {
-  return `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${encodeURIComponent(
-    String(cid)
-  )}/PNG?image_size=${encodeURIComponent(size)}`;
-}
-
 async function resolveImageUrl(item) {
   if (item.type === "pokemon") {
     return await pokemonArtworkUrl(item.name);
@@ -63,15 +57,8 @@ async function resolveImageUrl(item) {
   const d = item.payload;
   if (!d) return "";
 
-  if (!d.pubchem_cid) {
-    return `./assets/${d.structure_asset || "no_data.png"}`;
-  }
-
-  if (d.drug_type !== "small_molecule") {
-    return "./assets/antibodies.png";
-  }
-
-  return pubchem2dPngByCid(d.pubchem_cid, "500x500");
+  if (d.smiles || d.components) return `./assets/drug-${d.id}.svg`;
+  return `./assets/${d.structure_asset || "no_data.png"}`;
 }
 
 function resetImage() {
@@ -79,6 +66,7 @@ function resetImage() {
   const img = $("cardImage");
   img.style.display = "none";
   img.removeAttribute("src");
+  img.classList.remove("mixture");
   img.alt = "";
   img.onload = null;
   img.onerror = null;
@@ -129,6 +117,7 @@ async function revealImage(item) {
         if (loaded && imageVersion === version) {
           img.alt = alt;
           img.src = url;
+          img.classList.toggle("mixture", Boolean(item.payload?.components));
           img.style.display = "block";
         }
         resolve(loaded && imageVersion === version);
@@ -143,14 +132,12 @@ async function revealImage(item) {
     const url = await resolveImageUrl(item);
     if (!url || version !== imageVersion) return false;
     const parsed = new URL(url, document.baseURI);
-    if (![location.origin, "https://raw.githubusercontent.com", "https://pubchem.ncbi.nlm.nih.gov"].includes(parsed.origin)) return false;
+    if (![location.origin, "https://raw.githubusercontent.com"].includes(parsed.origin)) return false;
 
-    const alt =
-      item.type === "pokemon"
-        ? "Покемон"
-        : item.payload?.structure_asset || item.payload?.pubchem_cid
-          ? "Химическая структура"
-          : "Biologic / no structure";
+    const drug = item.payload;
+    const alt = item.type === "pokemon" ? "Покемон" : drug?.components
+      ? `${drug.structure_title ?? drug.brand}: ${drug.components.map(component => component.name).join(", ")}`
+      : drug?.smiles ? `Химическая структура: ${drug.generic_inn}` : "Иллюстрация препарата";
 
     return await setAndShow(parsed.href, alt);
   } catch {
