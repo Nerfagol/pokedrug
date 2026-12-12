@@ -1,4 +1,4 @@
-import { fetchTop, insertEntry } from "./app/supabase.js";
+import { fetchTop, createSession, insertEntry } from "./app/leaderboard.js";
 import {
   $,
   setView,
@@ -30,9 +30,9 @@ async function loadTop10() {
     if ($("lbMeta")) $("lbMeta").textContent = `Ошибка: ${error.message}`;
     if ($("lbMeta2")) $("lbMeta2").textContent = `Ошибка: ${error.message}`;
     if ($("lbTableBody"))
-      $("lbTableBody").innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Проверь RLS (SELECT для anon).</td></tr>`;
+      $("lbTableBody").innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Таблица временно недоступна. Попробуйте обновить позже.</td></tr>`;
     if ($("lbTableBody2"))
-      $("lbTableBody2").innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Проверь RLS (SELECT для anon).</td></tr>`;
+      $("lbTableBody2").innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Таблица временно недоступна. Попробуйте обновить позже.</td></tr>`;
     return;
   }
 
@@ -46,6 +46,7 @@ const game = makeGameController({
   setView: (name) => setView(views, name),
   loadTop10,
   openSubmitModal,
+  createSession,
   insertEntry: (payload) => insertEntry(payload),
 });
 
@@ -60,6 +61,8 @@ bind("restartBtn", game.restartGame);
 bind("pokemonBtn", () => game.answer("pokemon"));
 bind("drugBtn", () => game.answer("drug"));
 bind("submitBtn", game.submitFlow);
+bind("previousBtn", game.goPrev);
+bind("nextBtn", game.goNext);
 bind("promptCard", (e) => {
   const sel = window.getSelection?.();
   if (sel && !sel.isCollapsed) return;

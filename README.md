@@ -13,8 +13,9 @@ and how easily our intuition gets confused between imagination and reality.
 - Choose: **⚡ Pokémon** or **💊 Drug**
 - After answering, the corresponding image is revealed  
   (official Pokémon artwork or PubChem 2D structure)
-- Automatic transition after 2 seconds
+- Move between cards with the previous/next buttons; moving past an unanswered card records a skip
 - After at least 20 questions, results can be submitted to the global leaderboard
+- If the leaderboard is unavailable, the quiz remains playable in practice mode
 
 ---
 
@@ -40,22 +41,49 @@ This project was built as:
 ## 🛠️ Tech stack
 - Vanilla **HTML / CSS / ES Modules**
 - **FLUX.2** front page,logo, favicon generation
-- **Supabase** (public anon key + Row Level Security)
+- **Cloudflare Workers + D1** — leaderboard API, server-calculated scores and SQLite storage
 - **PokéAPI** — official Pokémon artwork
 - **PubChem PUG REST** — 2D structures for drug molecules
 - **GitHub Pages** — static hosting
+- **Node.js 24+, Wrangler and Playwright** — development and verification
 
 ---
 
 ## 🔒 Security notes
-Supabase is accessed using a public `anon` key.  
-All write and read permissions are restricted via **Row Level Security (RLS)**.  
-No private secrets are exposed in the frontend.
+The browser sends answers to the Worker, which calculates scores against a server-issued deck. D1 enforces one result per session. Requests have strict validation, size limits and rate limits; remote leaderboard values render as text. The frontend contains no database credentials or remote executable SDK.
+
+The answer dataset is public, so automated perfect scores remain possible. Anonymous nicknames are not verified identities. See [SECURITY.md](SECURITY.md) for the review, protections and remaining risks.
+
+---
+
+## Local development
+
+Install Node.js 24 or newer, then run from the repository root:
+
+```sh
+npm ci
+npm run db:migrate:local
+npm run dev:api
+```
+
+In a second terminal, run `npm run dev` and open <http://127.0.0.1:4173>. The development server uses the local Worker on port 8787. No Cloudflare account is needed for local development. If the API is stopped, starting a game falls back to practice mode.
+
+```sh
+npm test
+npx playwright install chromium
+npm run test:browser
+npm run build
+npm run deploy:dry-run
+```
+
+Browser tests start their own servers and a fresh temporary D1 database; stop development servers using ports 4173/8787 before running them. `npm run build` creates `public-dist/` containing only the static frontend.
 
 ---
 
 ## 🚀 Deployment
-The project is deployed as a static site using **GitHub Pages**.
+The frontend uses **GitHub Pages** and the leaderboard uses **Cloudflare Workers + D1**. Follow the [Cloudflare setup guide](docs/cloudflare-setup.md) to connect an account, create the database and configure the public API URL.
+
+The deployment guards reject an unset database ID or frontend API URL. An empty `LEADERBOARD_API_URL` deliberately enables practice mode. The [migration status](docs/agent/STATUS.md) distinguishes local verification from production publication.
 
 ---
 

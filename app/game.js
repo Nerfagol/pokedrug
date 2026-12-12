@@ -5,6 +5,7 @@ import { buildProfile } from "./profiles.js";
 import { $, pct, pctNum, normalizeNick, renderSegments } from "./ui.js";
 
 let DRUGS = [];
+let imageVersion = 0;
 
 function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -23,11 +24,15 @@ async function loadDrugs() {
   DRUGS = data;
 }
 
-function buildDeck(maxQ) {
-  const pool = [
-    ...POKEMON.map((n) => ({ name: n, type: "pokemon", payload: null })),
-    ...DRUGS.map((d) => ({ name: d.brand, type: "drug", payload: d })),
+function questionPool() {
+  return [
+    ...POKEMON.map((n) => ({ id: `pokemon:${n.toLowerCase()}`, name: n, type: "pokemon", payload: null })),
+    ...DRUGS.map((d) => ({ id: `drug:${d.id}`, name: d.brand, type: "drug", payload: d })),
   ];
+}
+
+function buildDeck(maxQ) {
+  const pool = questionPool();
   shuffle(pool);
   if (pool.length >= maxQ) return pool.slice(0, maxQ);
   const deck = [...pool];
@@ -35,14 +40,10 @@ function buildDeck(maxQ) {
   return shuffle(deck);
 }
 
-function withCacheBuster(url) {
-  const sep = url.includes("?") ? "&" : "?";
-  return url + sep + "t=" + Date.now();
-}
-
 async function pokemonArtworkUrl(pokemonName) {
   const r = await fetch(
-    `https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(pokemonName.toLowerCase())}`
+    `https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(pokemonName.toLowerCase())}`,
+    { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" }
   );
   if (!r.ok) return "";
   const j = await r.json();
@@ -74,9 +75,10 @@ async function resolveImageUrl(item) {
 }
 
 function resetImage() {
+  imageVersion += 1;
   const img = $("cardImage");
   img.style.display = "none";
-  img.src = "";
+  img.removeAttribute("src");
   img.alt = "";
   img.onload = null;
   img.onerror = null;
@@ -113,25 +115,35 @@ function showDrugInfo(item) {
 async function revealImage(item) {
   const img = $("cardImage");
   resetImage();
+  const version = imageVersion;
   img.referrerPolicy = "no-referrer";
 
   const setAndShow = (url, alt) =>
     new Promise((resolve) => {
-      img.alt = alt;
-      img.onload = () => {
-        img.style.display = "block";
-        resolve(true);
+      const pending = new Image();
+      pending.referrerPolicy = "no-referrer";
+      const finish = (loaded) => {
+        clearTimeout(timer);
+        pending.onload = null;
+        pending.onerror = null;
+        if (loaded && imageVersion === version) {
+          img.alt = alt;
+          img.src = url;
+          img.style.display = "block";
+        }
+        resolve(loaded && imageVersion === version);
       };
-      img.onerror = () => {
-        img.style.display = "none";
-        resolve(false);
-      };
-      img.src = url;
+      const timer = setTimeout(() => finish(false), 8000);
+      pending.onload = () => finish(true);
+      pending.onerror = () => finish(false);
+      pending.src = url;
     });
 
   try {
     const url = await resolveImageUrl(item);
-    if (!url) return false;
+    if (!url || version !== imageVersion) return false;
+    const parsed = new URL(url, document.baseURI);
+    if (![location.origin, "https://raw.githubusercontent.com", "https://pubchem.ncbi.nlm.nih.gov"].includes(parsed.origin)) return false;
 
     const alt =
       item.type === "pokemon"
@@ -140,16 +152,14 @@ async function revealImage(item) {
           ? "Химическая структура"
           : "Biologic / no structure";
 
-    const finalUrl =
-      url.includes("pubchem.ncbi.nlm.nih.gov/rest/pug/") ? url : withCacheBuster(url);
-
-    return await setAndShow(finalUrl, alt);
+    return await setAndShow(parsed.href, alt);
   } catch {
     return false;
   }
 }
 
-export function makeGameController({ setView, loadTop10, openSubmitModal, insertEntry }) {
+export function makeGameController({ setView, loadTop10, openSubmitModal, createSession, insertEntry }) {
+  let gameGeneration = 0;
   const state = {
     phase: "welcome",
     mode: "question",
@@ -165,6 +175,9 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
     deck: [],
     locked: false,
     lastSubmitAt: 0,
+    starting: false,
+    sessionId: null,
+    submitted: false,
     outcomes: Array(CONFIG.TOTAL_Q).fill(""),
     answers: Array(CONFIG.TOTAL_Q).fill(null),
     byType: {
@@ -205,7 +218,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
       if (skipBtn) skipBtn.style.display = "none";
       if (submitBtn) {
         submitBtn.style.display = "inline-flex";
-        submitBtn.textContent = "Сохранить результат 💾";
+        submitBtn.textContent = state.sessionId && !state.submitted ? "Сохранить результат 💾" : "Посмотреть результаты";
       }
     } else {
       grid.classList.remove("single");
@@ -220,7 +233,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
   }
 
   function setButtonsEnabled() {
-    const isGame = state.phase === "game";
+    const isGame = state.phase === "game" && !state.starting;
     const isQuestion = isGame && state.mode === "question";
     const isFeedback = isGame && state.mode === "feedback";
     const isReview = isGame && state.mode === "review";
@@ -233,6 +246,8 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
     if (drugBtn) drugBtn.disabled = !isQuestion;
     if (skipBtn) skipBtn.disabled = !canNext;
     if (submitBtn) submitBtn.disabled = !(isGame && answeredTotal() >= CONFIG.MIN_SUBMIT_Q);
+    if ($("previousBtn")) $("previousBtn").disabled = !isGame || state.viewIndex <= 0;
+    if ($("nextBtn")) $("nextBtn").disabled = !canNext;
     updateButtonLayout();
   }
 
@@ -252,7 +267,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
     renderStats();
   }
 
-    function showCard(item) {
+  function showCard(item) {
     state.current = item;
     const nameEl = $("cardName");
     const hintEl = $("cardHint");
@@ -288,9 +303,8 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
         showStatus(correct ? "Ок. Верно!" : `Нет. Это ${truth === "pokemon" ? "покемон" : "лекарство"}.`);
       }
       $("cardHint").textContent = "";
-      revealImage(item).then(() => {
-        if (state.current === item) showDrugInfo(item);
-      });
+      showDrugInfo(item);
+      void revealImage(item);
     } else {
       state.mode = "question";
       showStatus("");
@@ -359,7 +373,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
   }
 
   function goPrev() {
-    if (state.phase !== "game") return;
+    if (state.phase !== "game" || state.starting) return;
     if (state.viewIndex <= 0) return;
     if (state.mode === "done") {
       showReview(state.maxQuestions - 1);
@@ -369,7 +383,13 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
   }
 
   function goNext() {
-    if (state.phase !== "game" || state.mode === "done") return;
+    if (state.phase !== "game" || state.mode === "done" || state.starting) return;
+    if (state.mode === "question" && !state.answers[state.viewIndex]) {
+      state.skipped += 1;
+      state.streak = 0;
+      state.outcomes[state.viewIndex] = "skip";
+      state.answers[state.viewIndex] = { outcome: "skip", choice: "skip" };
+    }
     if (state.viewIndex + 1 < state.indexShown) {
       showReview(state.viewIndex + 1);
       return;
@@ -379,42 +399,79 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
     }
   }
 
-  function startGame() {
-    if (!DRUGS.length) {
-      showStatus("Ошибка: drugs.json не загрузился (проверьте /data/drugs.json).");
-      return;
-    }
-
-    state.phase = "game";
-    state.mode = "question";
-    state.maxQuestions = CONFIG.TOTAL_Q;
-
-    state.indexShown = 0;
-    state.viewIndex = 0;
-    state.correct = 0;
-    state.wrong = 0;
-    state.skipped = 0;
-    state.streak = 0;
-    state.bestStreak = 0;
-    state.outcomes = Array(CONFIG.TOTAL_Q).fill("");
-    state.answers = Array(CONFIG.TOTAL_Q).fill(null);
-    state.byType = {
-      pokemon: { correct: 0, total: 0 },
-      drug: { correct: 0, total: 0 },
-    };
-
-    state.deck = buildDeck(state.maxQuestions);
-    state.current = null;
-    state.locked = false;
-
-    setView("game");
+  async function startGame() {
+    if (state.starting) return;
+    state.starting = true;
+    const generation = ++gameGeneration;
+    $("startBtn").disabled = true;
+    $("restartBtn").disabled = true;
+    if ($("startStatus")) $("startStatus").textContent = "Подготовка игры…";
     setButtonsEnabled();
-    renderProgress();
-    showNewQuestion();
+    resetImage();
+    try {
+      if (!DRUGS.length) await loadDrugs();
+      if (!DRUGS.length) throw new Error("No questions");
+      let session;
+      try { session = await createSession(); }
+      catch { session = { error: true }; }
+      if (generation !== gameGeneration) return;
+
+      const byId = new Map(questionPool().map(item => [item.id, item]));
+      const data = session?.data;
+      const validSession = !session?.error && typeof data?.session_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.session_id)
+        && Array.isArray(data.question_ids) && data.question_ids.length === CONFIG.TOTAL_Q
+        && new Set(data.question_ids).size === CONFIG.TOTAL_Q && data.question_ids.every(id => byId.has(id));
+      state.sessionId = validSession ? data.session_id : null;
+      state.submitted = false;
+      state.lastSubmitAt = 0;
+
+      state.phase = "game";
+      state.mode = "question";
+      state.maxQuestions = CONFIG.TOTAL_Q;
+
+      state.indexShown = 0;
+      state.viewIndex = 0;
+      state.correct = 0;
+      state.wrong = 0;
+      state.skipped = 0;
+      state.streak = 0;
+      state.bestStreak = 0;
+      state.outcomes = Array(CONFIG.TOTAL_Q).fill("");
+      state.answers = Array(CONFIG.TOTAL_Q).fill(null);
+      state.byType = {
+        pokemon: { correct: 0, total: 0 },
+        drug: { correct: 0, total: 0 },
+      };
+
+      state.deck = validSession ? data.question_ids.map(id => byId.get(id)) : buildDeck(state.maxQuestions);
+      state.current = null;
+      state.locked = false;
+
+      state.starting = false;
+      setView("game");
+      if ($("sessionNotice")) $("sessionNotice").textContent = validSession
+        ? "Результат можно записать в таблицу лидеров в течение двух часов."
+        : "Режим тренировки: таблица лидеров недоступна. Ваш результат будет показан после игры.";
+      setButtonsEnabled();
+      renderProgress();
+      showNewQuestion();
+      if ($("startStatus")) $("startStatus").textContent = "";
+    } catch {
+      const message = "Не удалось загрузить вопросы. Нажмите «Приступить», чтобы повторить.";
+      if ($("startStatus")) $("startStatus").textContent = message;
+      showStatus(message);
+    } finally {
+      if (generation === gameGeneration) {
+        state.starting = false;
+        $("startBtn").disabled = false;
+        $("restartBtn").disabled = false;
+        setButtonsEnabled();
+      }
+    }
   }
 
   function restartGame() {
-    startGame();
+    return startGame();
   }
 
   function markFeedback(correct, truthType, chosenType) {
@@ -427,7 +484,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
   }
 
   async function answer(choiceType) {
-    if (state.phase !== "game" || state.mode !== "question" || state.locked) return;
+    if (state.phase !== "game" || state.mode !== "question" || state.locked || state.starting) return;
     if (!state.current) return;
     if (state.answers[state.viewIndex]) return;
     state.locked = true;
@@ -460,33 +517,19 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
 
     const item = state.current;
     // Load image/info without blocking next card.
-    revealImage(item).then(() => {
-      if (state.current === item) showDrugInfo(item);
-    });
+    showDrugInfo(item);
+    void revealImage(item);
 
       $("cardHint").textContent = "";
     state.locked = false;
   }
 
   function skip() {
-    if (state.phase !== "game" || state.mode === "done") return;
-
-    if (state.mode === "feedback" || state.mode === "review") {
-      goNext();
-      return;
-    }
-
-    const idx = state.indexShown - 1;
-    state.skipped += 1;
-    state.streak = 0;
-    state.outcomes[idx] = "skip";
-    state.answers[idx] = { outcome: "skip" };
-
-    clearFeedbackClasses();
     goNext();
   }
 
   async function submitFlow() {
+    if (state.starting || state.phase !== "game") return;
     if (answeredTotal() < CONFIG.MIN_SUBMIT_Q) {
       showStatus(`Нужно минимум ${CONFIG.MIN_SUBMIT_Q} вопросов.`);
       return;
@@ -504,8 +547,16 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
     const accDrug = pctNum(state.byType.drug.correct, state.byType.drug.total);
     const accPokemon = pctNum(state.byType.pokemon.correct, state.byType.pokemon.total);
     const profile = buildProfile({ accDrug, accPokemon });
+    const generation = gameGeneration;
+    const sessionId = state.sessionId;
+    const answers = state.answers.slice(0, total).map((answer, index) => ({
+      question_id: state.deck[index].id,
+      choice: answer.choice,
+    }));
 
     openSubmitModal({
+      canSubmit: Boolean(sessionId) && !state.submitted,
+      notice: state.submitted ? "Результат уже сохранён в таблице лидеров." : "Режим тренировки: запись в таблицу недоступна, но вы можете посмотреть свой результат.",
       stats: {
         correct: state.correct,
         wrong: state.wrong,
@@ -520,38 +571,33 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
         profileMessage: profile.message,
       },
       onSubmit: async (nickname, msgEl) => {
-        const answered = answeredTotal();
-        const accuracy = answered ? state.correct / answered : 0;
-
-        const payload = {
-          nickname: normalizeNick(nickname),
-          score: state.correct,
-          answered,
-          accuracy,
-          max_streak: state.bestStreak,
-          user_agent: navigator.userAgent,
-          acc_drug: accDrug ?? null,
-          acc_pokemon: accPokemon ?? null,
-        };
-
-        const { error } = await insertEntry(payload);
-        if (error) {
-          msgEl.textContent = `Ошибка: ${error.message}`;
-          return;
+        if (generation !== gameGeneration || state.submitted) {
+          msgEl.textContent = "Эта игра уже завершена. Откройте результаты текущей игры.";
+          return false;
         }
 
+        const payload = {
+          session_id: sessionId,
+          nickname: normalizeNick(nickname),
+          answers,
+        };
+
+        const { data, error } = await insertEntry(payload);
+        if (generation !== gameGeneration) return true;
+        if (error) {
+          msgEl.textContent = error.message;
+          return false;
+        }
+
+        state.submitted = true;
         msgEl.textContent = "Готово. Открываю лидерборд…";
         await loadTop10();
+        if (generation !== gameGeneration) return true;
         setView("leaderboard");
         showLbStatus(
-          `Submitted: score=${payload.score}, answered=${payload.answered}, acc=${Math.round(
-            payload.accuracy * 100
-          )}%`
+          `Результат сохранён: ${data.score} из ${data.answered}, точность ${Math.round(data.accuracy * 100)}%.`
         );
-        setTimeout(() => {
-          const ov = document.querySelector(".overlay");
-          if (ov) ov.remove();
-        }, 350);
+        return true;
       },
     });
   }
@@ -563,9 +609,12 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, insert
 
     try {
       await loadDrugs();
+      if ($("startStatus")) $("startStatus").textContent = "";
     } catch (e) {
       console.error(e);
-      showStatus("Не удалось загрузить drugs.json. Проверьте /data/drugs.json.");
+      if ($("startStatus")) $("startStatus").textContent = "Не удалось загрузить вопросы. Нажмите «Приступить», чтобы повторить.";
+    } finally {
+      $("startBtn").disabled = false;
     }
   }
 
