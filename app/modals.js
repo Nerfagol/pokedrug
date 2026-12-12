@@ -1,7 +1,7 @@
-import { openModal, normalizeNick } from "./ui.js";
+import { openModal, normalizeNick, escapeHtml } from "./ui.js";
 
 export function makeSubmitModal() {
-  function openSubmitModal({ stats, onSubmit }) {
+  function openSubmitModal({ stats, onSubmit, canSubmit = true, notice = "" }) {
     const accDrugStr = stats.accDrug == null ? "—" : `${stats.accDrug}%`;
     const accPokemonStr = stats.accPokemon == null ? "—" : `${stats.accPokemon}%`;
 
@@ -22,8 +22,9 @@ export function makeSubmitModal() {
           <div class="pill"><span>⚡ Покемоны:</span><span class="mono">${accPokemonStr}</span><span class="muted">(${stats.pokemonCorrect}/${stats.pokemonTotal})</span></div>
         </div>
 
-        <div class="quote"><span class="muted">Диагноз по результатам:</span><br><b>${stats.profileMessage}</b></div>
+        <div class="quote"><span class="muted">Диагноз по результатам:</span><br><b>${escapeHtml(stats.profileMessage)}</b></div>
 
+        ${canSubmit ? `
         <div class="muted" style="margin-top:12px;">Введите псевдоним для лидерборда (до 20 символов).</div>
         <div class="field">
           <label for="nickInput">Псевдоним</label>
@@ -33,7 +34,8 @@ export function makeSubmitModal() {
           <button id="cancelBtn">Отмена</button>
           <button id="okBtn" class="primary">Отправить</button>
         </div>
-        <div id="modalMsg" class="muted" style="margin-top:10px; min-height:18px;"></div>
+        ` : `<p class="muted">${escapeHtml(notice || "Режим тренировки: результат сохраняется только на этом экране.")}</p><button id="cancelBtn">Закрыть</button>`}
+        <div id="modalMsg" class="muted" role="status" style="margin-top:10px; min-height:18px;"></div>
       `,
     });
 
@@ -41,24 +43,32 @@ export function makeSubmitModal() {
     const msg = box.querySelector("#modalMsg");
     const okBtn = box.querySelector("#okBtn");
 
-    input.focus();
     box.querySelector("#cancelBtn").addEventListener("click", close);
+    if (!canSubmit) return;
+    input.focus();
 
+    let pending = false;
+    let completed = false;
     const doSubmit = async () => {
+      if (pending || completed || !box.isConnected) return;
+      pending = true;
       const nick = normalizeNick(input.value);
       okBtn.disabled = true;
       msg.textContent = "Отправка…";
       try {
-        await onSubmit(nick, msg);
+        completed = (await onSubmit(nick, msg)) === true;
+        if (completed) close();
+      } catch {
+        msg.textContent = "Не удалось отправить результат. Попробуйте ещё раз.";
       } finally {
-        okBtn.disabled = false;
+        pending = false;
+        okBtn.disabled = completed;
       }
     };
 
     okBtn.addEventListener("click", doSubmit);
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") doSubmit();
-      if (e.key === "Escape") close();
+      if (e.key === "Enter") { e.preventDefault(); doSubmit(); }
     });
   }
 

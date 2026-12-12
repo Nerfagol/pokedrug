@@ -17,12 +17,12 @@ export function pctNum(n, d) {
 }
 
 export function normalizeNick(raw) {
-  const s = (raw || "").trim();
+  const s = String(raw || "").trim().normalize("NFC");
   if (!s) return "anon";
-  return s.replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, 20) || "anon";
+  return Array.from(s.replace(/[^\p{L}\p{N}_-]/gu, "")).slice(0, 20).join("") || "anon";
 }
 
-function escapeHtml(text) {
+export function escapeHtml(text) {
   return String(text)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -51,51 +51,72 @@ export function renderSplit(accDrug, accPokemon) {
 }
 
 export function renderLeaderboardTbody(tbodyEl, metaEl, rows) {
-  if (!rows || !rows.length) {
-    tbodyEl.innerHTML =
-      `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Данных пока нет.</td></tr>`;
+  if (!tbodyEl) return;
+  tbodyEl.replaceChildren();
+  if (!Array.isArray(rows) || !rows.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 6;
+    td.className = "muted";
+    td.textContent = "Данных пока нет.";
+    tr.append(td);
+    tbodyEl.append(tr);
     if (metaEl) metaEl.textContent = "Пусто";
     return;
   }
-  //if (metaEl) metaEl.textContent = `Обновлено: ${new Date().toLocaleTimeString()}`;
-  tbodyEl.innerHTML = rows
-    .map((e, i) => {
-      const acc = Math.round((e.accuracy || 0) * 100) + "%";
-      const split = renderSplit(e.acc_drug, e.acc_pokemon);
-      return `
-        <tr>
-          <td class="num">#${i + 1}</td>
-          <td>${escapeHtml(e.nickname || "anon")}</td>
-          <td class="num">${e.score}</td>
-          <td class="num">${e.answered}</td>
-          <td class="num">${acc}</td>
-          <td class="num">${split}</td>
-        </tr>
-      `;
-    })
-    .join("");
+  if (metaEl) metaEl.textContent = "";
+  rows.slice(0, 10).forEach((entry, i) => {
+    const e = entry && typeof entry === "object" ? entry : {};
+    const acc = typeof e.accuracy === "number" && Number.isFinite(e.accuracy) ? `${Math.round(e.accuracy * 100)}%` : "—";
+    const values = [`#${i + 1}`, e.nickname || "anon", e.score ?? "—", e.answered ?? "—", acc, renderSplit(e.acc_drug, e.acc_pokemon)];
+    const tr = document.createElement("tr");
+    values.forEach((value, column) => {
+      const td = document.createElement("td");
+      if (column !== 1) td.className = "num";
+      td.textContent = String(value);
+      tr.append(td);
+    });
+    tbodyEl.append(tr);
+  });
 }
 
 export function openModal({ title, bodyHtml }) {
+  const previousFocus = document.activeElement;
   const overlay = document.createElement("div");
   overlay.className = "overlay";
   const box = document.createElement("div");
   box.className = "modal";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", title);
   box.innerHTML = `
     <div class="modalHeader">
-      <div class="t">${title}</div>
-      <button id="modalCloseBtn" class="ghostBtn" style="min-height:40px; padding:10px 12px;">Close</button>
+      <div class="t">${escapeHtml(title)}</div>
+      <button id="modalCloseBtn" class="ghostBtn" style="min-height:40px; padding:10px 12px;">Закрыть</button>
     </div>
     <div class="modalBody">${bodyHtml}</div>
   `;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
 
-  const close = () => overlay.remove();
+  const close = () => {
+    overlay.remove();
+    if (previousFocus?.isConnected && previousFocus.checkVisibility()) previousFocus.focus();
+  };
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) close();
   });
   box.querySelector("#modalCloseBtn").addEventListener("click", close);
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { event.preventDefault(); close(); }
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(box.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], [tabindex='0']"));
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  });
+  box.querySelector("#modalCloseBtn").focus();
 
   return { overlay, box, close };
 }
@@ -110,7 +131,7 @@ export function openRulesModal() {
           <li>Навигация по тапу справа или слева от карточки.</li>
           <li>Посмотреть результаты можно после <b>${CONFIG.MIN_SUBMIT_Q}</b> вопросов.</li>
           <li>Сортировка в таблице лидеров: <b>Очки → Ответы → Общая точность</b>.</li>
-          <li>При записи в таблицу лидеров сохраняется только ваш псевдоним и результаты.</li>
+          <li>В таблице публично сохраняются псевдоним и результаты. Игровая сессия действует два часа; её данные удаляются при следующей ежечасной очистке. Мы не сохраняем IP-адрес и данные браузера в игровой базе.</li>
         </ul>
       </div>
     `,

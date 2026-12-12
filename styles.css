@@ -339,7 +339,7 @@ tbody tr:hover td{ background:#fafafa; }
 
 /* Modal */
 .overlay{ position: fixed; inset: 0; background: rgba(2, 6, 23, .45); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 9999; }
-.modal{ width: min(600px, 100%); background: #ffffff; border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: 0 20px 60px rgba(2, 6, 23, .22); overflow: hidden; }
+.modal{ width: min(600px, 100%); max-height: calc(100dvh - 36px); background: #ffffff; border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: 0 20px 60px rgba(2, 6, 23, .22); overflow: auto; }
 .modalHeader{ padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; background: linear-gradient(180deg, #ffffff, #fbfbfc); }
 .modalHeader .t{ font-weight: 650; font-size: 14px; }
 .modalBody{ padding: 12px 14px 14px; color: #0f172a; font-size: 14px; line-height: 1.5; }

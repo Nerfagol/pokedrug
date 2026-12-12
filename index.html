@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ru">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://raw.githubusercontent.com https://pubchem.ncbi.nlm.nih.gov; connect-src 'self' https://pokeapi.co https://pokedrug-api.elagin-pav20.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -40,8 +42,9 @@
           </div>
 
           <div class="btnRow">
-            <button class="primary" id="startBtn">Приступить</button>
+            <button class="primary" id="startBtn" disabled>Приступить</button>
           </div>
+          <p id="startStatus" class="status" role="status">Загрузка вопросов…</p>
 
           <div class="tableWrap" style="margin-top: 18px;">
             <div style="padding: 12px 12px; border-bottom:1px solid var(--border); display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap;">
@@ -72,6 +75,7 @@
 
         <!-- Game -->
         <section class="view" id="gameView" hidden>
+          <p id="sessionNotice" class="status" role="status"></p>
           <div class="progressShell">
             <div class="restartTop">
               <button class="ghostBtn" id="restartBtn">Restart</button>
@@ -128,6 +132,10 @@
             <div class="navHint navHintRight" aria-hidden="true">&rsaquo;</div>
           </div>
 
+          <div class="btnRow">
+            <button id="previousBtn" aria-label="Предыдущая карточка">← Назад</button>
+            <button id="nextBtn" aria-label="Следующая карточка или пропустить">Дальше →</button>
+          </div>
           <div class="btnGrid">
             <div class="btnRowAnswers">
               <button id="pokemonBtn" disabled>⚡ Покемон</button>
@@ -138,7 +146,7 @@
             </div>
           </div>
 
-          <div class="status" id="status"></div>
+          <div class="status" id="status" role="status"></div>
 
                     <div class="footer">
             <div>Источники изображений: PokeAPI и PubChem. Описание препаратов — генерация ИИ.</div>

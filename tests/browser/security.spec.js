@@ -1,0 +1,147 @@
+import { test, expect } from "@playwright/test";
+import { POKEMON } from "../../data/pokemon.js";
+import drugs from "../../data/drugs.json" with { type: "json" };
+
+const ids = [...POKEMON.map(name => `pokemon:${name.toLowerCase()}`), ...drugs.map(drug => `drug:${drug.id}`)];
+const publicRow = { nickname: "LocalTester", score: 20, answered: 20, accuracy: 1, acc_drug: null, acc_pokemon: 100, max_streak: 20, created_at: "2026-12-12T12:00:00Z" };
+
+async function prepare(page, { unavailable = false, holdScores = false } = {}) {
+  const submitted = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let sessionCount = 0;
+  await page.route("https://pokeapi.co/**", route => route.fulfill({ json: { sprites: {} } }));
+  await page.route("https://pubchem.ncbi.nlm.nih.gov/**", route => route.abort());
+  await page.route("http://127.0.0.1:8787/**", async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    const headers = { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST, OPTIONS" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (unavailable) return route.fulfill({ status: 503, headers, json: { error: { code: "unavailable" } } });
+    if (pathname === "/leaderboard") return route.fulfill({ headers, json: { data: [] } });
+    if (pathname === "/sessions") {
+      sessionCount++;
+      return route.fulfill({ headers, status: 201, json: { data: { session_id: `12345678-1234-4234-8234-${String(sessionCount).padStart(12, "0")}`, question_ids: ids, expires_at: new Date(Date.now() + 7200000).toISOString() } } });
+    }
+    if (pathname === "/scores") {
+      submitted.push(route.request().postDataJSON());
+      if (holdScores) await gate;
+      return route.fulfill({ headers, status: 201, json: { data: publicRow } });
+    }
+    return route.fulfill({ status: 404, headers });
+  });
+  await page.goto("/");
+  await expect(page.locator("#startBtn")).toBeEnabled();
+  return { submitted, release };
+}
+
+async function next(page) {
+  await page.locator("#promptCard").evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: rect.right - 4 }));
+  });
+}
+
+async function answerTwenty(page) {
+  await page.click("#startBtn");
+  await expect(page.locator("#pokemonBtn")).toBeEnabled();
+  await page.evaluate(() => {
+    for (let i = 0; i < 20; i++) {
+      document.getElementById("pokemonBtn").click();
+      const card = document.getElementById("promptCard");
+      const rect = card.getBoundingClientRect();
+      card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: rect.right - 4 }));
+    }
+  });
+}
+
+test("every remote leaderboard field is rendered as inert text", async ({ page }) => {
+  await prepare(page);
+  await page.evaluate(async () => {
+    const { renderLeaderboardTbody } = await import("/app/ui.js");
+    const attack = '<img src=x onerror="window.injected=true">';
+    renderLeaderboardTbody(document.getElementById("lbTableBody"), document.getElementById("lbMeta"), [{ nickname: attack, score: attack, answered: attack, accuracy: attack, acc_drug: attack, acc_pokemon: attack }]);
+  });
+  await expect(page.locator("#lbTableBody img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.injected)).toBeUndefined();
+});
+
+test("double Enter sends one immutable raw-answer submission without browser metadata", async ({ page }) => {
+  const { submitted, release } = await prepare(page, { holdScores: true });
+  await answerTwenty(page);
+  await page.click("#submitBtn");
+  await page.fill("#nickInput", "LocalTester");
+  await page.press("#nickInput", "Enter");
+  await expect.poll(() => submitted.length).toBe(1);
+  await page.press("#nickInput", "Enter");
+  // Let queued keyboard and fetch work run before checking for duplicates.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(submitted).toHaveLength(1);
+  expect(Object.keys(submitted[0]).sort()).toEqual(["answers", "nickname", "session_id"]);
+  expect(submitted[0].answers).toHaveLength(20);
+  expect(submitted[0].answers[0]).toEqual({ question_id: "pokemon:pikachu", choice: "pokemon" });
+  release();
+  await expect(page.locator("#leaderboardView")).toBeVisible();
+  await expect(page.locator(".overlay")).toHaveCount(0);
+});
+
+test("an unavailable API keeps practice play and local results usable", async ({ page }) => {
+  await prepare(page, { unavailable: true });
+  await answerTwenty(page);
+  await expect(page.locator("#sessionNotice")).toContainText("тренировки");
+  await page.click("#submitBtn");
+  await expect(page.locator(".modal")).toContainText("Статистика сессии");
+  await expect(page.locator("#okBtn")).toHaveCount(0);
+  await expect(page.locator("#nickInput")).toHaveCount(0);
+});
+
+test("advancing past an unanswered question records a skip", async ({ page }) => {
+  await prepare(page);
+  await page.click("#startBtn");
+  await expect(page.locator("#pokemonBtn")).toBeEnabled();
+  await next(page);
+  await expect(page.locator("#stSkip")).toHaveText("1");
+  await expect(page.locator("#barLeft")).toHaveText("2 / 100");
+});
+
+test("a late image cannot reveal artwork on a later unanswered card", async ({ page }) => {
+  await prepare(page);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let requested = false;
+  await page.route("https://pokeapi.co/**", async route => {
+    requested = true;
+    await gate;
+    return route.fulfill({ json: { sprites: { other: { "official-artwork": { front_default: "http://127.0.0.1:4173/assets/favicon.png" } } } } });
+  });
+  await page.click("#startBtn");
+  await page.click("#pokemonBtn");
+  await expect.poll(() => requested).toBe(true);
+  await next(page);
+  const name = await page.locator("#cardName").textContent();
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("#cardName")).toHaveText(name);
+  await expect(page.locator("#cardImage")).toBeHidden();
+});
+
+test("a completed old submission does not replace a restarted game", async ({ page }) => {
+  const { submitted, release } = await prepare(page, { holdScores: true });
+  await answerTwenty(page);
+  await page.click("#submitBtn");
+  await page.fill("#nickInput", "LocalTester");
+  await page.press("#nickInput", "Enter");
+  await expect.poll(() => submitted.length).toBe(1);
+  await page.click("#modalCloseBtn");
+  await page.click("#restartBtn");
+  await expect(page.locator("#stCorrect")).toHaveText("0");
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("#gameView")).toBeVisible();
+  await expect(page.locator("#barLeft")).toHaveText("1 / 100");
+});
+
+test("local development server does not expose private Worker or database files", async ({ request }) => {
+  for (const url of ["/worker/index.js", "/wrangler.jsonc", "/.dev.vars", "/.git/config", "/package.json"]) {
+    expect((await request.get(url)).status()).toBe(404);
+  }
+});
