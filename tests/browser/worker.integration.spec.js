@@ -29,6 +29,7 @@ test("real Worker and D1 accept gameplay, deduplicate retries and protect privat
   await expect(page.locator("#leaderboardView")).toBeVisible();
   await expect(page.locator("#lbTableBody2")).toContainText("RuntimeTest");
   await expect(page.locator("#lbStatus")).toContainText("20 из 20");
+  await expect(page.locator("#lbStatus")).toBeFocused();
   expect(browserErrors).toEqual([]);
 
   const headers = { Origin: "http://127.0.0.1:4173" };

@@ -50,18 +50,31 @@ export function renderSplit(accDrug, accPokemon) {
   return `💊${d}/⚡${p}`;
 }
 
-export function renderLeaderboardTbody(tbodyEl, metaEl, rows) {
+export function renderLeaderboardTbody(tbodyEl, metaEl, rows, { emptyText = "Данных пока нет.", metaText = "" } = {}) {
   if (!tbodyEl) return;
+  const table = tbodyEl.closest("table");
+  table.parentElement.classList.add("ranking-table");
+  let mobile = table.parentElement.querySelector(".ranking-mobile");
+  if (!mobile) {
+    mobile = document.createElement("ol");
+    mobile.className = "ranking-mobile";
+    mobile.setAttribute("aria-label", "Рейтинг игроков");
+    table.after(mobile);
+  }
   tbodyEl.replaceChildren();
+  mobile.replaceChildren();
   if (!Array.isArray(rows) || !rows.length) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
     td.colSpan = 6;
     td.className = "muted";
-    td.textContent = "Данных пока нет.";
+    td.textContent = emptyText;
     tr.append(td);
     tbodyEl.append(tr);
-    if (metaEl) metaEl.textContent = "Пусто";
+    const empty = document.createElement("li");
+    empty.textContent = td.textContent;
+    mobile.append(empty);
+    if (metaEl) metaEl.textContent = metaText;
     return;
   }
   if (metaEl) metaEl.textContent = "";
@@ -77,11 +90,37 @@ export function renderLeaderboardTbody(tbodyEl, metaEl, rows) {
       tr.append(td);
     });
     tbodyEl.append(tr);
+    const li = document.createElement("li");
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    const rank = document.createElement("span");
+    const name = document.createElement("strong");
+    const score = document.createElement("span");
+    rank.textContent = `#${i + 1}`;
+    name.textContent = e.nickname || "anon";
+    score.textContent = `${e.score ?? "—"} очк. · ${acc}`;
+    summary.append(rank, name, score);
+    const breakdown = document.createElement("div");
+    breakdown.className = "ranking-breakdown";
+    for (const [label, value] of [
+      ["Вопросов", e.answered ?? "—"],
+      ["Лекарства", e.acc_drug == null ? "—" : `${e.acc_drug}%`],
+      ["Покемоны", e.acc_pokemon == null ? "—" : `${e.acc_pokemon}%`],
+    ]) {
+      const field = document.createElement("span");
+      field.textContent = `${label}: ${value}`;
+      breakdown.append(field);
+    }
+    details.append(summary, breakdown);
+    li.append(details);
+    mobile.append(li);
   });
 }
 
 export function openModal({ title, bodyHtml }) {
   const previousFocus = document.activeElement;
+  const background = document.querySelector(".wrap");
+  const wasInert = background.inert;
   const lifecycle = new AbortController();
   const overlay = document.createElement("div");
   overlay.className = "overlay";
@@ -99,11 +138,13 @@ export function openModal({ title, bodyHtml }) {
   `;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
+  background.inert = true;
 
   const close = () => {
     if (lifecycle.signal.aborted) return;
     lifecycle.abort();
     overlay.remove();
+    background.inert = wasInert;
     if (previousFocus?.isConnected && previousFocus.checkVisibility()) previousFocus.focus();
   };
   overlay.addEventListener("click", (e) => {
@@ -113,7 +154,7 @@ export function openModal({ title, bodyHtml }) {
   overlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { event.preventDefault(); close(); }
     if (event.key !== "Tab") return;
-    const focusable = [...box.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], iframe:not([tabindex='-1']), [tabindex='0']")]
+    const focusable = [...box.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], details > summary, iframe:not([tabindex='-1']), [tabindex='0']")]
       .filter(element => element.checkVisibility());
     const first = focusable[0];
     const last = focusable.at(-1);
@@ -132,7 +173,8 @@ export function openRulesModal() {
       <div class="muted">
         <ul>
           <li>Выбирайте: <b>⚡ Покемон</b> или <b>💊 Лекарство</b>.</li>
-          <li>Навигация по тапу справа или слева от карточки.</li>
+          <li>После ответа нажмите «Следующий вопрос». «Назад» открывает предыдущую карточку, «Пропустить» идёт дальше без ответа.</li>
+          <li>С клавиатуры: <kbd>1</kbd> — покемон, <kbd>2</kbd> — лекарство, <kbd>Enter</kbd> — следующий вопрос после ответа.</li>
           <li>Посмотреть результаты можно после <b>${CONFIG.MIN_SUBMIT_Q}</b> вопросов.</li>
           <li>Сортировка в таблице лидеров: <b>Очки → Ответы → Общая точность</b>.</li>
           <li>В таблице публично сохраняются псевдоним и результаты. Игровая сессия действует два часа; её данные удаляются при следующей ежечасной очистке. Мы не сохраняем IP-адрес и данные браузера в игровой базе.</li>
@@ -143,11 +185,39 @@ export function openRulesModal() {
   });
 }
 
-export async function openLeaderboardModal({ fetchTop }) {
+export function openStructureModal(preview) {
+  if (!preview.src || !preview.complete || !preview.naturalWidth) return;
   const { box } = openModal({
+    title: "Химическая структура",
+    bodyHtml: `
+      <div class="structure-toolbar">
+        <span id="zoomHint" class="muted" role="status" hidden>Прокрутите схему, чтобы увидеть детали.</span>
+        <button type="button" id="structureZoom" class="ghostBtn" aria-pressed="false">Масштаб 2×</button>
+      </div>
+      <div class="structure-image" role="region" tabindex="0" aria-label="Схема молекул"></div>
+    `,
+  });
+  box.classList.add("structure-modal");
+  const container = box.querySelector(".structure-image");
+  const image = document.createElement("img");
+  image.src = preview.src;
+  image.alt = preview.alt;
+  container.append(image);
+  const zoom = box.querySelector("#structureZoom");
+  zoom.addEventListener("click", () => {
+    const enlarged = container.classList.toggle("enlarged");
+    zoom.setAttribute("aria-pressed", String(enlarged));
+    zoom.textContent = enlarged ? "Вписать в экран" : "Масштаб 2×";
+    box.querySelector("#zoomHint").hidden = !enlarged;
+    if (!enlarged) container.scrollLeft = 0;
+  });
+}
+
+export async function openLeaderboardModal({ fetchTop }) {
+  const { box, signal } = openModal({
     title: "Таблица лидеров (Топ-10)",
     bodyHtml: `
-      <div class="muted" id="lbModalMeta" style="margin-bottom:10px;"></div>
+      <div class="muted" id="lbModalMeta" role="status"></div>
       <div class="tableWrap" style="margin-top: 0;">
         <div style="overflow:auto;">
           <table>
@@ -173,10 +243,11 @@ export async function openLeaderboardModal({ fetchTop }) {
   const meta = box.querySelector("#lbModalMeta");
   const tbody = box.querySelector("#lbModalBody");
 
+  renderLeaderboardTbody(tbody, meta, [], { emptyText: "Загрузка рейтинга…" });
   const { data, error } = await fetchTop();
+  if (signal.aborted) return;
   if (error) {
-    meta.textContent = `Ошибка: ${error.message}`;
-    tbody.innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Не удалось загрузить таблицу.</td></tr>`;
+    renderLeaderboardTbody(tbody, meta, [], { emptyText: "Не удалось загрузить таблицу.", metaText: error.message });
     return;
   }
 

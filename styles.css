@@ -90,34 +90,6 @@ body{
     background:#fff;
 }
 
-#welcomeView .sub + .sub{
-    margin-top: 10px;
-}
-
-.welcomeIntro{
-    display: grid;
-    grid-template-columns: 3px minmax(0, 1fr);
-    gap: 12px;
-    align-items: stretch;
-    max-width: 720px;
-    margin: 0 auto;
-}
-
-.introAccent{
-    border-radius: 999px;
-    background: linear-gradient(180deg, rgba(37, 99, 235, .65), rgba(37, 99, 235, .12));
-}
-
-.introCard{
-    border: 1px solid var(--border);
-    background: linear-gradient(180deg, #ffffff, #fbfbfc);
-    border-radius: 14px;
-    padding: 14px 16px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
-    display: grid;
-    gap: 10px;
-}
-
 .prompt{
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
@@ -212,43 +184,6 @@ button.primary{
     color: #ffffff;
 }
 button.primary:hover{ background: #1d4ed8; }
-
-.btnGrid{
-    margin-top: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    align-items: center;
-}
-.btnRowAnswers{
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-    flex-wrap: wrap;
-}
-.btnRowGiveUp{
-    display: flex;
-}
-.btnGrid button{
-    white-space: nowrap;
-}
-.btnGrid.single{
-    max-width: 320px;
-    margin: 14px auto 0;
-}
-.btnGrid.single button{
-    width: 100%;
-    justify-content: center;
-}
-.btnGrid.single .btnRowGiveUp{
-    width: 100%;
-    justify-content: center;
-}
-@media (min-width: 760px){ .btnGrid{ grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-
-button.correct{ background: rgba(6, 118, 71, .10); border-color: rgba(6, 118, 71, .25); }
-button.wrong{ background: rgba(180, 35, 24, .10); border-color: rgba(180, 35, 24, .22); }
-button.reveal{ box-shadow: 0 0 0 2px rgba(6, 118, 71, .18) inset; }
 
 .status{ margin-top: 12px; min-height: 22px; font-size: 13.5px; color: #0f172a; text-align:center; }
 .footer{ margin-top: 12px; color: var(--muted); font-size: 12.5px; line-height: 1.45; text-align:center; }
@@ -392,26 +327,123 @@ input[type="text"]:focus{ border-color: rgba(37, 99, 235, .55); box-shadow: 0 0 
     color: #0f172a;
 }
 
-.navHint{
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 28px;
-    color: #0f172a;
-    opacity: .6;
-    text-shadow: 0 2px 8px rgba(15, 23, 42, .18);
-    pointer-events: none;
-    user-select: none;
-}
-.navHintLeft{ left: 12px; }
-.navHintRight{ right: 12px; }
+[hidden]{ display: none !important; }
 
-/* компактнее на очень маленьких экранах */
-@media (max-width: 420px){
-    .drugInfo{
-        padding: 10px 12px;
+:where(button, a, summary, [tabindex]):focus-visible{
+    outline: 3px solid #1d4ed8;
+    outline-offset: 3px;
+}
+
+.welcome-hero{ display:grid; gap:14px; align-items:center; }
+.welcome-copy{ padding: clamp(4px, 2vw, 24px); }
+.welcome-copy .sub{ margin-top:12px; max-width:45ch; }
+.welcome-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.welcome-actions .primary{ min-width: 108px; }
+.welcome-hero .heroImg{ margin:0; }
+#startStatus:empty{ display:none; }
+
+.game-view .prompt{
+    min-height: 140px;
+    margin-top: 12px;
+    background: #f8faff;
+    padding: 14px 10px;
+    overflow-wrap: anywhere;
+}
+.game-view .hint:empty{ display:none; }
+.answer-status{
+    margin: 8px 0 0;
+    color: #1e3a8a;
+    font-weight: 650;
+}
+.answer-status:empty{ display:none; }
+.game-actions{
+    display:grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+    align-items: stretch;
+}
+.answer-row{ display:grid; grid-column:1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px; }
+.answer-row button{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    font-weight:650; min-height:48px; background:#fff; border-color:#bacaf0;
+}
+.answer-row button:hover{ background:#eff6ff; }
+.answer-row kbd{ display:none; }
+#nextBtn.primary{ grid-column:1 / -1; min-height:48px; }
+#nextBtn.primary:not([hidden]) + #previousBtn{ grid-column:1 / -1; justify-self:start; }
+kbd{
+    border:1px solid #d0d7e2; border-radius:5px; padding:2px 5px;
+    font: 12px var(--mono); background: #fff; color:var(--muted);
+}
+#submitBtn, .result-hint{ grid-column:1 / -1; }
+.result-hint{ margin:0; text-align:center; font-size:12.5px; }
+.game-view .session-notice{ min-height:0; margin: 10px 0 0; color:var(--muted); font-size:12px; }
+.game-view .session-notice:empty{ display:none; }
+.pill.streak{ color:#7c2d12; background:#fff7ed; border-color:#fed7aa; }
+.game-view .progressShell{ margin:0 0 8px; align-items:center; }
+.game-view .sessionStats{ margin-bottom:0; gap:4px 6px; }
+
+.answer-details{ display:grid; gap:12px; margin-top:12px; align-items:start; }
+.artwork{ text-align:center; min-width:0; }
+#cardImage, #cardImage.mixture{
+    max-height:210px; width:auto; max-width:100%; height:auto;
+    object-fit:contain; margin:0 auto 6px;
+}
+#enlargeBtn{ min-height:44px; font-weight:600; }
+.drugInfo{ margin:0; overflow-wrap:anywhere; }
+.drugInfo summary{ cursor:pointer; min-height:32px; font-weight:650; }
+.drugInfo[open] summary{ margin-bottom:8px; }
+
+.structure-modal{ width:min(980px, 100%); }
+.structure-toolbar{ display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:8px; }
+.structure-toolbar button{ flex-shrink:0; }
+.structure-image{ overflow:auto; max-height: min(62dvh, 760px); }
+.structure-image img{ display:block; width:100%; height:auto; }
+.structure-image.enlarged img{ width:200%; max-width:none; }
+
+.ranking-mobile{ display:none; }
+@media (max-width: 759px){
+    .ranking-table table{ display:none; }
+    .ranking-mobile{ display:block; list-style:none; margin:0; padding:0; }
+    .ranking-mobile > li + li{ border-top:1px solid var(--border); }
+    .ranking-mobile > li:not(:has(details)){ padding:12px; }
+    .ranking-mobile summary{
+        min-height:48px; display:grid; grid-template-columns:auto minmax(0, 1fr) auto auto;
+        align-items:center; gap:7px; padding:7px 10px; cursor:pointer; font-size:13px;
     }
-    .drugSummary{
-        font-size: 13.5px;
+    .ranking-mobile summary::-webkit-details-marker{ display:none; }
+    .ranking-mobile summary::after{ content:"+"; color:var(--muted); }
+    .ranking-mobile details[open] summary::after{ content:"−"; }
+    .ranking-mobile strong{ overflow-wrap:anywhere; }
+    .ranking-mobile summary span:last-of-type{ white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .ranking-mobile summary:focus-visible{ outline-offset:-3px; }
+    .ranking-breakdown{ display:flex; flex-wrap:wrap; gap:4px 12px; padding:0 10px 10px; font-size:12.5px; color:var(--muted); }
+    .wrap{ padding:12px 10px 24px; }
+    .topline{ gap:6px; align-items:center; margin-bottom:8px; }
+    .topline button{ min-height:44px; padding:6px 8px; }
+    .cardBody{ padding:10px; }
+    .heroImg{ max-height:170px; object-fit:contain; }
+}
+@media (min-width: 760px){
+    .welcome-hero{ grid-template-columns:1fr 1fr; }
+    .game-actions{ max-width:580px; margin-inline:auto; }
+    .answer-details:has(.artwork:not([hidden])):has(.drugInfo:not([hidden])){
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .game-view .prompt{ min-height:172px; }
+    #cardImage, #cardImage.mixture{ max-height:280px; }
+}
+@media (hover: hover) and (pointer: fine){
+    .answer-row kbd{ display:inline-block; }
+}
+@media (max-height: 450px) and (max-width: 759px){
+    .welcome-hero{ grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+    .game-view .prompt{ min-height: 80px; padding: 5px 8px; margin-top:6px; }
+    .game-view .sessionStats .pill{ padding:2px 6px; }
+    .game-view .hint, .answer-status{ margin-top:4px; }
+    .game-actions{ margin-top:6px; gap:4px 8px; }
+}
+@media (prefers-reduced-motion: reduce){
+    button{ transition:none; }
 }

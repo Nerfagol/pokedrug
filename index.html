@@ -23,34 +23,24 @@
       <div class="cardBody">
         <!-- Welcome -->
         <section class="view" id="welcomeView">
-          <img class="heroImg" alt="Pokemon or Prescription Drug" src="assets/front_page.png">
-          <div class="welcomeIntro">
-            <div class="introAccent"></div>
-            <div class="introCard">
-              <p class="sub lead">
-                <strong>PokeDrug</strong> — небольшой квиз на интуицию.
-              </p>
-              <p class="sub">
-                Иногда названия лекарств звучат как имена странных существ — проверьте, что вам ближе:
-                маркетинг фармпрепаратов или ловля покемонов. За основу взяты реальные препараты, присутствующие на рынке СНГ.
-              </p>
-              <p class="sub">
-                Всего в игре 100 вопросов. Оценить результат и записать себя в таблицу лидеров можно после
-                <strong>20 вопросов</strong>. Удачи 🍀
-              </p>
+          <div class="welcome-hero">
+            <div class="welcome-copy">
+              <h1 class="titleBig">Покемон или лекарство?</h1>
+              <p class="sub">Угадайте, откуда взялось имя на карточке. В игре 100 вопросов, отправить результат можно после первых 20.</p>
+              <div class="welcome-actions">
+                <button class="primary" id="startBtn" disabled>Играть</button>
+                <button class="ghostBtn" id="showRulesBtn">Как играть</button>
+              </div>
+              <p id="startStatus" class="status" role="status">Загрузка вопросов…</p>
             </div>
+            <img class="heroImg" alt="" src="assets/front_page.png">
           </div>
-
-          <div class="btnRow">
-            <button class="primary" id="startBtn" disabled>Приступить</button>
-          </div>
-          <p id="startStatus" class="status" role="status">Загрузка вопросов…</p>
 
           <div class="tableWrap" style="margin-top: 18px;">
             <div style="padding: 12px 12px; border-bottom:1px solid var(--border); display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap;">
               <div style="font-weight:650; font-size:14px;">Топ-10 игроков</div>
-              <div class="muted" id="lbMeta"></div>
-              <button class="ghostBtn" id="refreshLbBtn" style="padding:8px 10px; min-height: 36px;">Refresh</button>
+              <div class="muted" id="lbMeta" role="status"></div>
+              <button class="ghostBtn" id="refreshLbBtn" style="padding:8px 10px; min-height: 36px;">Обновить</button>
             </div>
 
             <div style="overflow:auto;">
@@ -74,15 +64,14 @@
         </section>
 
         <!-- Game -->
-        <section class="view" id="gameView" hidden>
-          <p id="sessionNotice" class="status" role="status"></p>
+        <section class="view game-view" id="gameView" hidden>
           <div class="progressShell">
             <div class="restartTop">
-              <button class="ghostBtn" id="restartBtn">Restart</button>
+              <button class="ghostBtn" id="restartBtn">Начать заново</button>
             </div>
 
             <div class="progressWrap">
-              <div class="segWrap" aria-label="Progress">
+              <div class="segWrap" id="progressMeter" role="progressbar" aria-label="Открыто вопросов" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                 <div class="segments" id="segments"></div>
               </div>
 
@@ -93,16 +82,19 @@
             </div>
           </div>
 
-          <div class="sessionStats" aria-label="Session stats">
+          <div class="sessionStats" aria-label="Статистика игры">
             <div class="pill"><span class="dot ok"></span><span>Верно:</span><span class="mono" id="stCorrect">0</span></div>
             <div class="pill"><span class="dot bad"></span><span>Ошибка:</span><span class="mono" id="stWrong">0</span></div>
             <div class="pill"><span class="dot sk"></span><span>Пропущено:</span><span class="mono" id="stSkip">0</span></div>
             <div class="pill"><span>Общая точность:</span><span class="mono" id="stAcc">0%</span></div>
+            <div class="pill streak"><span>🔥 Серия:</span><span class="mono" id="stStreak">0</span></div>
           </div>
 
-          <div class="prompt" id="promptCard" style="margin-top: 14px;">
+          <div class="prompt" id="promptCard">
             <div>
-              <img id="cardImage" referrerpolicy="no-referrer" alt="">
+              <h2 class="titleBig" id="cardName" tabindex="-1">-</h2>
+              <div class="hint" id="cardHint">Покемон или лекарство?</div>
+              <p class="status answer-status" id="status" role="status"></p>
               <div class="diagnosis" id="diagnosis" hidden>
                 <div class="diagnosisLabel">Диагноз по результатам</div>
                 <div class="diagnosisMessage" id="diagnosisMessage"></div>
@@ -119,37 +111,35 @@
                   </div>
                 </div>
               </div>
-              <p class="titleBig" id="cardName">-</p>
-              <div class="hint" id="cardHint">Покемон или лекарство?</div>
-
-              <!-- Drug info: shown for drugs after answer (even if correct) -->
-              <div id="drugInfo" class="drugInfo" hidden>
-                <div class="drugInn muted" id="drugInn"></div>
-                <div class="drugSummary" id="drugSummary"></div>
-              </div>
-            </div>
-            <div class="navHint navHintLeft" aria-hidden="true">&lsaquo;</div>
-            <div class="navHint navHintRight" aria-hidden="true">&rsaquo;</div>
-          </div>
-
-          <div class="btnRow">
-            <button id="previousBtn" aria-label="Предыдущая карточка">← Назад</button>
-            <button id="nextBtn" aria-label="Следующая карточка или пропустить">Дальше →</button>
-          </div>
-          <div class="btnGrid">
-            <div class="btnRowAnswers">
-              <button id="pokemonBtn" disabled>⚡ Покемон</button>
-              <button id="drugBtn" disabled>💊 Лекарство</button>
-            </div>
-            <div class="btnRowGiveUp">
-              <button class="primary" id="submitBtn" disabled>С меня хватит😵‍💫</button>
             </div>
           </div>
 
-          <div class="status" id="status" role="status"></div>
+          <div class="game-actions">
+            <div class="answer-row" id="answerRow">
+              <button id="pokemonBtn" disabled><span>⚡ Покемон</span><kbd aria-hidden="true">1</kbd></button>
+              <button id="drugBtn" disabled><span>💊 Лекарство</span><kbd aria-hidden="true">2</kbd></button>
+            </div>
+            <button id="nextBtn" type="button">Пропустить</button>
+            <button id="previousBtn" class="ghostBtn">← Назад</button>
+            <button id="submitBtn" class="ghostBtn" hidden disabled>Посмотреть результат</button>
+            <p class="muted result-hint" id="resultHint">Результаты откроются после 20 вопросов</p>
+          </div>
+          <p id="sessionNotice" class="status session-notice" role="status"></p>
 
-                    <div class="footer">
-            <div>Покемоны: PokéAPI. Структуры препаратов: RDKit.js и данные PubChem. Описание препаратов — генерация ИИ.</div>
+          <div class="answer-details">
+            <div class="artwork" id="artwork" hidden>
+              <img id="cardImage" referrerpolicy="no-referrer" alt="">
+              <button id="enlargeBtn" class="ghostBtn" hidden>Увеличить структуру</button>
+            </div>
+            <details id="drugInfo" class="drugInfo" hidden>
+              <summary>О препарате</summary>
+              <div class="drugInn muted" id="drugInn"></div>
+              <div class="drugSummary" id="drugSummary"></div>
+            </details>
+          </div>
+
+          <div class="footer">
+            <div>Покемоны: PokéAPI. Структуры: RDKit.js и PubChem. Описания препаратов сгенерированы ИИ.</div>
             <div>made for fun by <a href="https://t.me/epi_pharm" target="_blank" rel="noopener noreferrer">@επ.Pharm</a></div>
           </div>
         </section>
@@ -162,15 +152,15 @@
               Сортировка <b>Очки → Ответы → Общая точность</b>.
             </p>
             <div class="btnRow" style="margin-top: 12px;">
-              <button class="primary" id="playAgainBtn">Play again</button>
+              <button class="primary" id="playAgainBtn">Играть снова</button>
             </div>
           </div>
 
           <div class="tableWrap" style="margin-top: 16px;">
             <div style="padding: 12px 12px; border-bottom:1px solid var(--border); display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap;">
               <div style="font-weight:650; font-size:14px;">Топ-10 игроков</div>
-              <div class="muted" id="lbMeta2"></div>
-              <button class="ghostBtn" id="refreshLbBtn2" style="padding:8px 10px; min-height: 36px;">Refresh</button>
+              <div class="muted" id="lbMeta2" role="status"></div>
+              <button class="ghostBtn" id="refreshLbBtn2" style="padding:8px 10px; min-height: 36px;">Обновить</button>
             </div>
             <div style="overflow:auto;">
               <table>
@@ -191,7 +181,7 @@
             </div>
           </div>
 
-          <div class="status" id="lbStatus"></div>
+          <div class="status" id="lbStatus" role="status" tabindex="-1"></div>
         </section>
       </div>
     </div>

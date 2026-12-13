@@ -4,6 +4,7 @@ import {
   setView,
   openRulesModal,
   openLeaderboardModal,
+  openStructureModal,
   renderLeaderboardTbody,
 } from "./app/ui.js";
 import { makeGameController } from "./app/game.js";
@@ -16,28 +17,17 @@ const views = {
 };
 
 async function loadTop10() {
-  const setLoading = (_metaId, bodyId) => {
-    const body = $(bodyId);
-    if (body)
-      body.innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">…</td></tr>`;
+  const render = (rows, options) => {
+    renderLeaderboardTbody($("lbTableBody"), $("lbMeta"), rows, options);
+    renderLeaderboardTbody($("lbTableBody2"), $("lbMeta2"), rows, options);
   };
-
-  setLoading("lbMeta", "lbTableBody");
-  setLoading("lbMeta2", "lbTableBody2");
-
+  render([], { emptyText: "Загрузка рейтинга…" });
   const { data, error } = await fetchTop(10);
   if (error) {
-    if ($("lbMeta")) $("lbMeta").textContent = `Ошибка: ${error.message}`;
-    if ($("lbMeta2")) $("lbMeta2").textContent = `Ошибка: ${error.message}`;
-    if ($("lbTableBody"))
-      $("lbTableBody").innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Таблица временно недоступна. Попробуйте обновить позже.</td></tr>`;
-    if ($("lbTableBody2"))
-      $("lbTableBody2").innerHTML = `<tr><td colspan="6" class="muted" style="padding: 14px 12px;">Таблица временно недоступна. Попробуйте обновить позже.</td></tr>`;
+    render([], { emptyText: "Таблица временно недоступна.", metaText: error.message });
     return;
   }
-
-  renderLeaderboardTbody($("lbTableBody"), $("lbMeta"), data);
-  renderLeaderboardTbody($("lbTableBody2"), $("lbMeta2"), data);
+  render(data);
 }
 
 const openSubmitModal = makeSubmitModal();
@@ -63,13 +53,19 @@ bind("drugBtn", () => game.answer("drug"));
 bind("submitBtn", game.submitFlow);
 bind("previousBtn", game.goPrev);
 bind("nextBtn", game.goNext);
-bind("promptCard", (e) => {
-  const sel = window.getSelection?.();
-  if (sel && !sel.isCollapsed) return;
-  const rect = e.currentTarget.getBoundingClientRect();
-  const isLeft = (e.clientX - rect.left) < rect.width / 2;
-  if (isLeft) game.goPrev();
-  else game.goNext();
+bind("enlargeBtn", () => openStructureModal($("cardImage")));
+
+views.game.addEventListener("keydown", event => {
+  if (document.querySelector(".overlay") || event.defaultPrevented
+    || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+    || event.target.closest("input, textarea, select, [contenteditable], iframe")) return;
+  if (event.key === "1" || event.key === "2") {
+    event.preventDefault();
+    game.answer(event.key === "1" ? "pokemon" : "drug");
+  } else if (event.key === "Enter" && !event.target.closest("button, a, summary")) {
+    event.preventDefault();
+    game.advanceAfterAnswer();
+  }
 });
 
 bind("showRulesBtn", openRulesModal);
@@ -83,7 +79,7 @@ bind("lbBtnTop", () =>
 bind("refreshLbBtn", loadTop10);
 bind("refreshLbBtn2", loadTop10);
 
-bind("playAgainBtn", () => setView(views, "welcome"));
+bind("playAgainBtn", game.startGame);
 
 // init (важно: ждём init(), чтобы любые async-штуки не роняли остальной UI)
 setView(views, "welcome");
