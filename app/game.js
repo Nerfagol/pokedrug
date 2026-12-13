@@ -376,6 +376,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     if ($("startStatus")) $("startStatus").textContent = "Подготовка игры…";
     setButtonsEnabled();
     resetImage();
+    let startFailed = false;
     try {
       if (!DRUGS.length) await loadDrugs();
       if (!DRUGS.length) throw new Error("No questions");
@@ -426,12 +427,11 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
       showNewQuestion();
       if ($("startStatus")) $("startStatus").textContent = "";
     } catch {
+      startFailed = true;
       const message = "Не удалось загрузить вопросы. Попробуйте начать игру ещё раз.";
       if ($("startStatus")) $("startStatus").textContent = message;
       if (state.phase === "game") {
         $("sessionNotice").textContent = message;
-      } else {
-        $("startBtn").focus();
       }
     } finally {
       if (generation === gameGeneration) {
@@ -439,6 +439,11 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
         $("startBtn").disabled = false;
         $("restartBtn").disabled = false;
         setButtonsEnabled();
+        if (startFailed) {
+          const retryButton = [$("startBtn"), $("restartBtn"), $("playAgainBtn")]
+            .find(button => button.checkVisibility());
+          retryButton?.focus();
+        }
       }
     }
   }

@@ -13,7 +13,8 @@ and how easily our intuition gets confused between imagination and reality.
 - Choose: **⚡ Pokémon** or **💊 Drug**
 - After answering, the corresponding image is revealed  
   (official Pokémon artwork, a locally generated 2D structure or a reference illustration)
-- Move between cards with the previous/next buttons; moving past an unanswered card records a skip
+- Choose an answer or select Skip. After the answer, select Next question. On a keyboard, use **1** for Pokémon, **2** for medicine and **Enter** to advance after answering.
+- Open the structure viewer to zoom in. The leaderboard uses expandable rows on small screens and a full table on desktop.
 - After at least 20 questions, results can be submitted to the global leaderboard
 - If the leaderboard is unavailable, the quiz remains playable in practice mode
 
