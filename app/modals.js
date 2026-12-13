@@ -15,6 +15,7 @@ export function makeSubmitModal() {
           <div class="pill"><span class="dot bad"></span><span>Ошибка:</span><span class="mono">${stats.wrong}</span></div>
           <div class="pill"><span class="dot sk"></span><span>Пропущено:</span><span class="mono">${stats.skipped}</span></div>
           <div class="pill"><span>Общая точность:</span><span class="mono">${stats.accTotal}</span></div>
+          <div class="pill"><span>Лучшая серия:</span><span class="mono">${stats.bestStreak}</span></div>
         </div>
 
         <div class="muted" style="margin:12px 0 8px;">Разбивка по типам</div>
@@ -79,7 +80,11 @@ export function makeSubmitModal() {
         if (signal.aborted) return;
         msg.textContent = "Отправка…";
         completed = (await onSubmit(nick, msg, token)) === true;
-        if (completed) close();
+        if (completed && !signal.aborted) {
+          close();
+          const savedStatus = document.getElementById("lbStatus");
+          if (savedStatus?.checkVisibility()) savedStatus.focus();
+        }
       } catch {
         msg.textContent = "Не удалось отправить результат. Попробуйте ещё раз.";
       } finally {

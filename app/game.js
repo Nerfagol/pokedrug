@@ -67,6 +67,8 @@ function resetImage() {
   img.style.display = "none";
   img.removeAttribute("src");
   img.classList.remove("mixture");
+  $("artwork").hidden = true;
+  $("enlargeBtn").hidden = true;
   img.alt = "";
   img.onload = null;
   img.onerror = null;
@@ -76,6 +78,7 @@ function resetDrugInfo() {
   const box = $("drugInfo");
   if (!box) return;
   box.hidden = true;
+  box.open = false;
   const inn = $("drugInn");
   const sum = $("drugSummary");
   if (inn) inn.textContent = "";
@@ -98,6 +101,7 @@ function showDrugInfo(item) {
 
   // Show only when we have something meaningful.
   box.hidden = !(d.generic_inn || d.summary);
+  box.open = matchMedia("(min-width: 760px)").matches;
 }
 
 async function revealImage(item) {
@@ -119,6 +123,8 @@ async function revealImage(item) {
           img.src = url;
           img.classList.toggle("mixture", Boolean(item.payload?.components));
           img.style.display = "block";
+          $("artwork").hidden = false;
+          $("enlargeBtn").hidden = !(item.payload?.smiles || item.payload?.components);
         }
         resolve(loaded && imageVersion === version);
       };
@@ -176,11 +182,6 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
 
   const answeredTotal = () => state.correct + state.wrong + state.skipped;
 
-  function clearFeedbackClasses() {
-    $("pokemonBtn").classList.remove("correct", "wrong", "reveal");
-    $("drugBtn").classList.remove("correct", "wrong", "reveal");
-  }
-
   function showStatus(t) {
     $("status").textContent = t || "";
   }
@@ -189,54 +190,29 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     $("lbStatus").textContent = t || "";
   }
 
-  function updateButtonLayout() {
-    const isDone = state.phase === "game" && state.mode === "done";
-    const grid = document.querySelector(".btnGrid");
-    if (!grid) return;
-
-    const pokemonBtn = $("pokemonBtn");
-    const drugBtn = $("drugBtn");
-    const skipBtn = $("skipBtn");
-    const submitBtn = $("submitBtn");
-
-    if (isDone) {
-      grid.classList.add("single");
-      const answersRow = document.querySelector(".btnRowAnswers");
-      if (answersRow) answersRow.style.display = "none";
-      if (skipBtn) skipBtn.style.display = "none";
-      if (submitBtn) {
-        submitBtn.style.display = "inline-flex";
-        submitBtn.textContent = state.sessionId && !state.submitted ? "Сохранить результат 💾" : "Посмотреть результаты";
-      }
-    } else {
-      grid.classList.remove("single");
-      const answersRow = document.querySelector(".btnRowAnswers");
-      if (answersRow) answersRow.style.display = "";
-      if (skipBtn) skipBtn.style.display = "";
-      if (submitBtn) {
-        submitBtn.style.display = "";
-        submitBtn.textContent = "С меня хватит😵‍💫";
-      }
-    }
-  }
-
   function setButtonsEnabled() {
     const isGame = state.phase === "game" && !state.starting;
-    const isQuestion = isGame && state.mode === "question";
-    const isFeedback = isGame && state.mode === "feedback";
-    const isReview = isGame && state.mode === "review";
-    const canNext = isQuestion || isFeedback || isReview;
-    const pokemonBtn = $("pokemonBtn");
-    const drugBtn = $("drugBtn");
-    const skipBtn = $("skipBtn");
-    const submitBtn = $("submitBtn");
-    if (pokemonBtn) pokemonBtn.disabled = !isQuestion;
-    if (drugBtn) drugBtn.disabled = !isQuestion;
-    if (skipBtn) skipBtn.disabled = !canNext;
-    if (submitBtn) submitBtn.disabled = !(isGame && answeredTotal() >= CONFIG.MIN_SUBMIT_Q);
-    if ($("previousBtn")) $("previousBtn").disabled = !isGame || state.viewIndex <= 0;
-    if ($("nextBtn")) $("nextBtn").disabled = !canNext;
-    updateButtonLayout();
+    const isQuestion = state.mode === "question";
+    const isDone = state.mode === "done";
+    const canSubmit = answeredTotal() >= CONFIG.MIN_SUBMIT_Q;
+    $("answerRow").hidden = !isQuestion;
+    $("pokemonBtn").disabled = !(isGame && isQuestion);
+    $("drugBtn").disabled = !(isGame && isQuestion);
+    $("previousBtn").disabled = !isGame || state.viewIndex <= 0;
+    const next = $("nextBtn");
+    next.hidden = isDone;
+    next.disabled = !isGame || isDone;
+    next.textContent = isQuestion ? "Пропустить" : "Следующий вопрос";
+    next.classList.toggle("primary", !isQuestion);
+    const submit = $("submitBtn");
+    submit.disabled = !(isGame && canSubmit);
+    submit.hidden = !canSubmit;
+    $("resultHint").hidden = canSubmit;
+    $("resultHint").textContent = `Результат после ${CONFIG.MIN_SUBMIT_Q} вопросов · ${answeredTotal()} / ${CONFIG.MIN_SUBMIT_Q}`;
+  }
+
+  function focusCard() {
+    $("cardName").focus();
   }
 
   function renderStats() {
@@ -244,10 +220,13 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     $("stWrong").textContent = String(state.wrong);
     $("stSkip").textContent = String(state.skipped);
     $("stAcc").textContent = pct(state.correct, answeredTotal());
+    $("stStreak").textContent = String(state.streak);
   }
 
   function renderProgress() {
-    $("barLeft").textContent = `${state.indexShown} / ${state.maxQuestions}`;
+    const cardNumber = Math.min(state.viewIndex + 1, state.maxQuestions);
+    $("barLeft").textContent = `${cardNumber} / ${state.maxQuestions}`;
+    $("progressMeter").setAttribute("aria-valuenow", state.indexShown);
     $("barRight").textContent = "";
     const segmentsEl = $("segments");
     const progress = state.maxQuestions ? state.indexShown / state.maxQuestions : 0;
@@ -269,7 +248,6 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     if (diagnosisMessage) diagnosisMessage.textContent = "";
     resetImage();
     resetDrugInfo();
-    clearFeedbackClasses();
     showStatus("");
   }
 
@@ -287,7 +265,6 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
       } else {
         const truth = item.type;
         const correct = ans.outcome === "correct";
-        markFeedback(correct, truth, ans.choice);
         showStatus(correct ? "Ок. Верно!" : `Нет. Это ${truth === "pokemon" ? "покемон" : "лекарство"}.`);
       }
       $("cardHint").textContent = "";
@@ -300,6 +277,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     }
     setButtonsEnabled();
     renderProgress();
+    focusCard();
   }
 
   function showDone() {
@@ -322,7 +300,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     const diagnosisDrugRaw = $("diagnosisDrugRaw");
     const diagnosisPokemonRaw = $("diagnosisPokemonRaw");
     nameEl.textContent = "Эксперимент завершён";
-    nameEl.style.display = "none";
+    nameEl.style.display = "";
     hintEl.textContent =
       "Зафиксируйте результат в таблице или воспроизведите эксперимент заново.";
     hintEl.style.display = "";
@@ -340,10 +318,11 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     img.style.display = "block";
     img.alt = "Эксперимент завершён";
     img.src = "./assets/simpsons_drugs.gif";
+    $("artwork").hidden = false;
     resetDrugInfo();
-    clearFeedbackClasses();
     setButtonsEnabled();
     renderProgress();
+    focusCard();
   }
 
   function showNewQuestion() {
@@ -358,6 +337,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     showCard(item);
     setButtonsEnabled();
     renderProgress();
+    focusCard();
   }
 
   function goPrev() {
@@ -396,6 +376,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     if ($("startStatus")) $("startStatus").textContent = "Подготовка игры…";
     setButtonsEnabled();
     resetImage();
+    let startFailed = false;
     try {
       if (!DRUGS.length) await loadDrugs();
       if (!DRUGS.length) throw new Error("No questions");
@@ -443,35 +424,32 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
       if ($("sessionNotice")) $("sessionNotice").textContent = validSession
         ? "Результат можно записать в таблицу лидеров в течение двух часов."
         : "Режим тренировки: таблица лидеров недоступна. Ваш результат будет показан после игры.";
-      setButtonsEnabled();
-      renderProgress();
       showNewQuestion();
       if ($("startStatus")) $("startStatus").textContent = "";
     } catch {
-      const message = "Не удалось загрузить вопросы. Нажмите «Приступить», чтобы повторить.";
+      startFailed = true;
+      const message = "Не удалось загрузить вопросы. Попробуйте начать игру ещё раз.";
       if ($("startStatus")) $("startStatus").textContent = message;
-      showStatus(message);
+      if (state.phase === "game") {
+        $("sessionNotice").textContent = message;
+      }
     } finally {
       if (generation === gameGeneration) {
         state.starting = false;
         $("startBtn").disabled = false;
         $("restartBtn").disabled = false;
         setButtonsEnabled();
+        if (startFailed) {
+          const retryButton = [$("startBtn"), $("restartBtn"), $("playAgainBtn")]
+            .find(button => button.checkVisibility());
+          retryButton?.focus();
+        }
       }
     }
   }
 
   function restartGame() {
     return startGame();
-  }
-
-  function markFeedback(correct, truthType, chosenType) {
-    const chosenBtn = chosenType === "pokemon" ? $("pokemonBtn") : $("drugBtn");
-    chosenBtn.classList.add(correct ? "correct" : "wrong");
-
-    const truthBtn = truthType === "pokemon" ? $("pokemonBtn") : $("drugBtn");
-    truthBtn.classList.add("reveal");
-    if (!correct) truthBtn.classList.add("correct");
   }
 
   async function answer(choiceType) {
@@ -502,7 +480,6 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     state.answers[idx] = { outcome: ok ? "correct" : "wrong", choice: choiceType };
 
     state.mode = "feedback";
-    markFeedback(ok, truth, choiceType);
     setButtonsEnabled();
     renderProgress();
 
@@ -511,12 +488,15 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     showDrugInfo(item);
     void revealImage(item);
 
-      $("cardHint").textContent = "";
+    $("cardHint").textContent = "";
+    // Keep keyboard navigation in the round when the answer buttons disappear.
+    if (document.activeElement === document.body || document.activeElement === $("cardName")
+      || $("answerRow").contains(document.activeElement)) $("nextBtn").focus();
     state.locked = false;
   }
 
-  function skip() {
-    goNext();
+  function advanceAfterAnswer() {
+    if (state.mode === "feedback" || state.mode === "review") goNext();
   }
 
   async function submitFlow() {
@@ -551,6 +531,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
       notice: state.submitted ? "Результат уже сохранён в таблице лидеров." : "Режим тренировки: запись в таблицу недоступна, но вы можете посмотреть свой результат.",
       stats: {
         correct: state.correct,
+        bestStreak: state.bestStreak,
         wrong: state.wrong,
         skipped: state.skipped,
         accTotal,
@@ -605,7 +586,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
       if ($("startStatus")) $("startStatus").textContent = "";
     } catch (e) {
       console.error(e);
-      if ($("startStatus")) $("startStatus").textContent = "Не удалось загрузить вопросы. Нажмите «Приступить», чтобы повторить.";
+      if ($("startStatus")) $("startStatus").textContent = "Не удалось загрузить вопросы. Попробуйте начать игру ещё раз.";
     } finally {
       $("startBtn").disabled = false;
     }
@@ -616,7 +597,7 @@ export function makeGameController({ setView, loadTop10, openSubmitModal, create
     startGame,
     restartGame,
     answer,
-    skip,
+    advanceAfterAnswer,
     goPrev,
     goNext,
     submitFlow,

@@ -48,10 +48,7 @@ async function prepare(page, { unavailable = false, holdScores = false, turnstil
 }
 
 async function next(page) {
-  await page.locator("#promptCard").evaluate(element => {
-    const rect = element.getBoundingClientRect();
-    element.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: rect.right - 4 }));
-  });
+  await page.click("#nextBtn");
 }
 
 async function answerTwenty(page) {
@@ -60,9 +57,7 @@ async function answerTwenty(page) {
   await page.evaluate(() => {
     for (let i = 0; i < 20; i++) {
       document.getElementById("pokemonBtn").click();
-      const card = document.getElementById("promptCard");
-      const rect = card.getBoundingClientRect();
-      card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: rect.right - 4 }));
+      document.getElementById("nextBtn").click();
     }
   });
 }
@@ -164,6 +159,7 @@ test("advancing past an unanswered question records a skip", async ({ page }) =>
   await prepare(page);
   await page.click("#startBtn");
   await expect(page.locator("#pokemonBtn")).toBeEnabled();
+  await expect(page.locator("#nextBtn")).toHaveText("Пропустить");
   await next(page);
   await expect(page.locator("#stSkip")).toHaveText("1");
   await expect(page.locator("#barLeft")).toHaveText("2 / 100");
@@ -179,12 +175,56 @@ test("a combination card reveals a local SVG with separate active ingredients", 
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute("src", /\/assets\/drug-7\.svg$/);
   await expect(image).toHaveAttribute("alt", /Дротаверин/);
+  await image.click({ position: { x: 180, y: 30 } });
+  await expect(page.locator("#cardName")).toHaveText("Pentalgin");
+  await page.getByRole("button", { name: "Увеличить структуру" }).click();
+  await expect(page.getByRole("dialog").getByRole("img")).toHaveAttribute("src", /\/assets\/drug-7\.svg$/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Увеличить структуру" })).toBeFocused();
   const svg = await request.get("/assets/drug-7.svg");
   expect(svg.headers()["content-type"]).toContain("image/svg+xml");
   const text = await svg.text();
   for (const label of ["Парацетамол", "Напроксен", "Кофеин", "Дротаверин", "Фенирамин"]) {
     expect(text).toContain(label);
   }
+});
+
+test("keyboard play keeps navigation deliberate and displays the current streak", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.locator("#startBtn").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#cardName")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#barLeft")).toHaveText("1 / 100");
+  await page.keyboard.press("1");
+  await expect(page.locator("#status")).toContainText("Верно");
+  await expect(page.locator("#nextBtn")).toHaveText("Следующий вопрос");
+  await expect(page.locator("#stStreak")).toHaveText("1");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#barLeft")).toHaveText("2 / 100");
+  await page.keyboard.press("1");
+  await expect(page.locator("#stStreak")).toHaveText("2");
+  await page.keyboard.press("Enter");
+  await page.click("#nextBtn");
+  await expect(page.locator("#stStreak")).toHaveText("0");
+});
+
+test("mobile leaderboard reveals category details without horizontal scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("http://127.0.0.1:8787/leaderboard?limit=10", route => route.fulfill({
+    headers: { "access-control-allow-origin": "http://127.0.0.1:4173" },
+    json: { data: [{ ...publicRow, nickname: "LongNicknameForCheck" }] },
+  }));
+  await page.goto("/");
+  await page.click("#lbBtnTop");
+  const dialog = page.getByRole("dialog");
+  const row = dialog.locator(".ranking-mobile details").first();
+  await expect(row).toContainText("LongNicknameForCheck");
+  await expect(row.getByText("Покемоны: 100%")).toBeHidden();
+  await row.locator("summary").click();
+  await expect(row.getByText("Покемоны: 100%")).toBeVisible();
+  expect(await dialog.evaluate(box => box.scrollWidth <= box.clientWidth)).toBe(true);
 });
 
 test("a late image cannot reveal artwork on a later unanswered card", async ({ page }) => {
